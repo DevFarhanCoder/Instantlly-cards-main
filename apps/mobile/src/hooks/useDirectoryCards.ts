@@ -265,14 +265,14 @@ export function useDirectoryFeed(options?: { pageSize?: number; category?: strin
     },
     {
       skip: options?.skip ?? !useNearby,
-      refetchOnMountOrArgChange: true,
+      refetchOnMountOrArgChange: 30,
     }
   );
   const normalQuery = useListPromotionsQuery(
     { page, limit: pageSize, category: options?.category, search: options?.search },
     {
       skip: options?.skip,
-      refetchOnMountOrArgChange: true,
+      refetchOnMountOrArgChange: 30,
     }
   );
 
@@ -284,7 +284,7 @@ export function useDirectoryFeed(options?: { pageSize?: number; category?: strin
     { page, limit: pageSize, category: options?.category, search: options?.search },
     {
       skip: options?.skip || hasCityFilter,
-      refetchOnMountOrArgChange: true,
+      refetchOnMountOrArgChange: 30,
     }
   );
 

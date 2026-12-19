@@ -71,7 +71,7 @@ const Index = () => {
   const { isAdmin, isBusiness, activeRole, isLoading: roleLoading } = useUserRole();
   const { credits } = useCredits();
   const { data: myCards = [], isLoading: isLoadingMyCards, refetch: refetchMyCards } = useGetMyCardsQuery(undefined, { skip: !user });
-  const { data: categoryData = [], isLoading: isLoadingCategories, isFetching: isFetchingCategories, refetch: refetchCategories } = useListMobileCategoriesQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { data: categoryData = [], isLoading: isLoadingCategories, isFetching: isFetchingCategories, refetch: refetchCategories } = useListMobileCategoriesQuery(undefined, { refetchOnMountOrArgChange: 120 });
   const { data: categoryTree = [] } = useGetCategoryTreeQuery();
 
   const [showLocationPicker, setShowLocationPicker] = useState(false);

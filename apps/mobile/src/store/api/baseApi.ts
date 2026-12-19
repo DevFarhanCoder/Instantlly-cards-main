@@ -49,16 +49,17 @@ const baseQueryWithReauth: BaseQueryFn<
   unknown,
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
-  // Log ads endpoints for debugging
+  // Log ads endpoints for debugging (dev builds only)
   const url = typeof args === 'string' ? args : args.url;
-  if (typeof url === 'string' && url.includes('/ads')) {
+  const logAds = __DEV__ && typeof url === 'string' && url.includes('/ads');
+  if (logAds) {
     console.log(`[RTK] 📤 Request: ${url}`);
   }
 
   let result = await rawBaseQuery(args, api, extraOptions);
 
   // Log ads responses
-  if (typeof url === 'string' && url.includes('/ads')) {
+  if (logAds) {
     if (result.error) {
       console.error(`[RTK] ❌ Response error for ${url}:`, result.error);
     } else {
@@ -130,6 +131,7 @@ const baseQueryWithReauth: BaseQueryFn<
 export const baseApi = createApi({
   reducerPath: 'api',
   baseQuery: baseQueryWithReauth,
+  keepUnusedDataFor: 300, // keep screen data 5 min so switching back to a tab renders instantly
   tagTypes: [
     'Auth',
     'User',

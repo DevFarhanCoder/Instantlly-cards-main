@@ -659,6 +659,7 @@ const AppNavigator = () => {
         screenOptions={{
           headerShown: false,
           animation: 'default', // Default animation for most screens
+          freezeOnBlur: true, // stop re-rendering screens that are behind the current one
         }}
       >
         {/* Bottom Tab Screens - No animation for instant switching */}

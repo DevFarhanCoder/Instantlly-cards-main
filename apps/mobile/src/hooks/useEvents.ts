@@ -23,7 +23,7 @@ export type {
 } from '../store/api/eventsApi';
 
 export function useEvents() {
-  const { data, isLoading, isFetching, refetch } = useListEventsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { data, isLoading, isFetching, refetch } = useListEventsQuery(undefined, { refetchOnMountOrArgChange: 30 });
   return {
     data: data?.data ?? [],
     isLoading,
