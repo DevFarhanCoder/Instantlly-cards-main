@@ -4,6 +4,7 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { ArrowLeft, AtSign, Clock, Globe, Mail, MapPin, Phone, Share2, ShieldCheck, Tag, X } from "lucide-react-native";
 import Svg, { Rect, Circle, Path } from "react-native-svg";
 import { PinchZoomImage } from "../components/PinchZoomImage";
+import BrandLockup from "../components/BrandLockup";
 
 const InstagramIcon = ({ size = 16 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#E1306C" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -761,6 +762,8 @@ const VoucherDetail = () => {
                   resizeMode="contain"
                 />
                 <Text className="text-base font-semibold text-primary">Instantlly Cards</Text>
+                <Text className="text-base font-semibold text-foreground">×</Text>
+                <BrandLockup size="sm" showInstantlly={false} />
               </View>
               <Pressable
                 className="flex-row items-center gap-2"

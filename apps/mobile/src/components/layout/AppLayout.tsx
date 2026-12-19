@@ -5,6 +5,7 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { Bell, MessageCircle, QrCode, Send, User } from "lucide-react-native";
 import BottomNav from "./BottomNav";
 import BannerAdSlot from "../ads/BannerAdSlot";
+import BrandLockup from "../BrandLockup";
 import { colors as defaultColors, useColors } from "../../theme/colors";
 import { useAuth } from "../../hooks/useAuth";
 import { useUserRole } from "../../hooks/useUserRole";
@@ -75,21 +76,7 @@ const AppLayout = ({
             onPress={() => navigation.navigate("Home")}
           >
             <Image source={iconImg} style={[styles.logo, denseHeader && styles.logoDense]} />
-            <Text
-              style={[
-                styles.brandText,
-                compactHeader && styles.brandTextCompact,
-                denseHeader && styles.brandTextDense,
-                narrowBusinessHeader && styles.brandTextNarrowBusiness,
-              ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-            >
-              <Text style={styles.brandDark}>Instant</Text>
-              <Text style={styles.brandBlue}>lly</Text>
-              <Text style={styles.brandDark}> Cards</Text>
-            </Text>
+            <BrandLockup size="sm" />
             {isBusinessRole && (
               <View
                 style={[
@@ -276,20 +263,6 @@ const makeStyles = (colors: typeof defaultColors) =>
   logoDense: {
     height: 24,
     width: 24,
-  },
-  brandText: {
-    fontSize: 16,
-    fontWeight: "700",
-    flexShrink: 1,
-  },
-  brandTextCompact: {
-    fontSize: 14,
-  },
-  brandTextDense: {
-    fontSize: 14,
-  },
-  brandTextNarrowBusiness: {
-    fontSize: 13,
   },
   brandDark: {
     color: colors.foreground,

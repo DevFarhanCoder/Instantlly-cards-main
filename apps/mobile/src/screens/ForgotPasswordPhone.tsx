@@ -14,6 +14,7 @@ import { useIconColor } from "../theme/colors";
 const API_URL = process.env.EXPO_PUBLIC_API_URL || Constants.expoConfig?.extra?.EXPO_PUBLIC_API_URL || 'http://localhost:8080';
 
 const iconImg = require("../../assets/Instantlly_Logo-removebg.png");
+import BrandLockup from "../components/BrandLockup";
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, "ForgotPasswordPhone">;
 
@@ -98,6 +99,7 @@ const ForgotPasswordPhone = () => {
           {/* Logo */}
           <View className="items-center mb-8">
             <Image source={iconImg} style={styles.logo} resizeMode="contain" />
+            <View className="mt-2"><BrandLockup size="md" /></View>
           </View>
 
           {/* Card */}
