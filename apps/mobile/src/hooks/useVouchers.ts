@@ -183,7 +183,7 @@ export function useVouchers(opts?: { nearMe?: boolean; limit?: number }) {
   const limit = opts?.limit ?? 200;
   const result = useListVouchersQuery(
     { page: 1, limit, city: nearMe && city ? city : undefined },
-    { refetchOnMountOrArgChange: true }
+    { refetchOnMountOrArgChange: 30 }
   );
   return {
     ...result,

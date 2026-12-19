@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { useNavigation, useNavigationState } from "@react-navigation/native";
+import { StackActions, useNavigation, useNavigationState } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Activity,
@@ -32,6 +32,12 @@ import { setActiveRole } from "../../store/authSlice";
 import * as SecureStore from "expo-secure-store";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
+
+// Top-level screens reachable from the bottom bar; switching between them replaces instead of pushing.
+const MAIN_TAB_ROUTES = new Set([
+  "Home", "MyCards", "Events", "Vouchers",
+  "BusinessDashboard", "BusinessAnalytics", "Ads", "AdminDashboard",
+]);
 
 const customerNav = [
   { route: "Home", icon: Home, label: "Home" },
@@ -167,11 +173,23 @@ const BottomNav = () => {
 
   const canSwitchRole = roles.length > 1 && !isAdmin;
 
+  // Bottom-nav taps must not stack another copy of a screen on every tap (React Navigation v7 `navigate`
+  // pushes a new route when the name differs from the current one). Reuse the screen if it is already in the
+  // stack, and swap (not push) between the main tab screens, so the stack stays small and taps stay fast.
+  const go = (route: string, params?: any) => {
+    const inStack = navigation.getState()?.routes?.some((r: any) => r.name === route);
+    if (inStack || MAIN_TAB_ROUTES.has(route)) {
+      navigation.dispatch(StackActions.popTo(route, params));
+    } else {
+      navigation.navigate(route, params);
+    }
+  };
+
   const handleRoleSwitch = async (role: string) => {
     dispatch(setActiveRole(role));
-    await SecureStore.setItemAsync('activeRole', role);
     setMoreOpen(false);
-    navigation.navigate('Home');
+    go('Home');
+    await SecureStore.setItemAsync('activeRole', role);
   };
 
   const totalPending = useMemo(() => {
@@ -206,9 +224,7 @@ const BottomNav = () => {
               return (
                 <Pressable
                   key={item.label}
-                  onPress={() =>
-                    navigation.navigate(item.route, item.params ?? undefined)
-                  }
+                  onPress={() => go(item.route, item.params ?? undefined)}
                   style={styles.navItem}
                 >
                   <View style={styles.iconWrap}>
@@ -273,7 +289,7 @@ const BottomNav = () => {
                         key={item.label + item.route}
                         onPress={() => {
                           setMoreOpen(false);
-                          navigation.navigate(item.route, item.params ?? undefined);
+                          go(item.route, item.params ?? undefined);
                         }}
                         style={[styles.gridItem, styles.gridItem3]}
                       >
@@ -303,7 +319,7 @@ const BottomNav = () => {
             return (
               <Pressable
                 key={item.label}
-                onPress={() => navigation.navigate(item.route)}
+                onPress={() => go(item.route)}
                 style={styles.navItem}
               >
                 <Icon
@@ -376,7 +392,7 @@ const BottomNav = () => {
                         key={item.label + item.route}
                         onPress={() => {
                           setMoreOpen(false);
-                          navigation.navigate(item.route, item.params ?? undefined);
+                          go(item.route, item.params ?? undefined);
                         }}
                         style={[styles.gridItem, styles.gridItem4]}
                       >
@@ -394,7 +410,7 @@ const BottomNav = () => {
                     key={item.label + item.route}
                     onPress={() => {
                       setMoreOpen(false);
-                      navigation.navigate(item.route, item.params ?? undefined);
+                      go(item.route, item.params ?? undefined);
                     }}
                     style={[styles.gridItem, styles.gridItem4]}
                   >

@@ -10,6 +10,7 @@ import { setActiveRole } from "../store/authSlice";
 import { Input } from "../components/ui/input";
 import { Card, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
+import BrandLockup from "../components/BrandLockup";
 import { toast } from "../lib/toast";
 import { colors as defaultColors, useColors } from "../theme/colors";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -111,8 +112,8 @@ const Auth = ({ navigation }: Props) => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [roleTab, setRoleTab] = useState<RoleTab>("customer");
-  const [businessName, setBusinessName] = useState("");
+  // Sign-up always creates a customer account; the business role is added later (premium plan / promotion form).
+  const roleTab: RoleTab = "customer";
   const [countryCode, setCountryCode] = useState("+91");
   const [showCountryPicker, setShowCountryPicker] = useState(false);
   const [showRoleSelection, setShowRoleSelection] = useState(false);
@@ -167,11 +168,6 @@ const Auth = ({ navigation }: Props) => {
         return;
       }
 
-      if (roleTab === "business" && !businessName.trim()) {
-        toast.error("Business name / Company name is required");
-        return;
-      }
-
       if (!confirmPassword.trim()) {
         toast.error("Please confirm your password");
         return;
@@ -190,18 +186,18 @@ const Auth = ({ navigation }: Props) => {
 
       if (isSignUp) {
         console.log('[Auth Screen] Calling signUp...');
-        const { error } = await signUp(fullPhone, password, name.trim() || undefined, undefined, roleTab, referralCode.trim() || undefined, roleTab === 'business' ? businessName.trim() || undefined : undefined);
+        const { error } = await signUp(fullPhone, password, name.trim() || undefined, undefined, roleTab, referralCode.trim() || undefined);
         if (error) {
           console.warn('[Auth Screen] signUp error:', error);
           toast.error(error);
         } else {
           console.log('[Auth Screen] signUp success → navigating');
           toast.success("Account created! Welcome to Instantlly.");
-          // Navigate to redirect screen if specified, otherwise Home (or ServiceSelection for new business accounts)
+          // Navigate to redirect screen if specified, otherwise Home
           if (redirectScreen) {
             navigation.navigate(redirectScreen, redirectParams);
           } else {
-            navigation.navigate('ServiceSelection', { role: roleTab });
+            navigation.navigate("Home");
           }
         }
       } else {
@@ -219,10 +215,8 @@ const Auth = ({ navigation }: Props) => {
             SecureStore.setItemAsync('activeRole', roleTab);
             if (redirectScreen) {
               navigation.navigate(redirectScreen, redirectParams);
-            } else if (!freshUser.service_type) {
-              navigation.navigate('ServiceSelection', { role: roleTab });
             } else {
-              navigation.navigate(roleTab === 'business' ? "MyCards" : "Home");
+              navigation.navigate("Home");
             }
           } else if (freshUser.roles.length > 1) {
             // Multi-role but no tab match — show selection
@@ -280,7 +274,7 @@ const Auth = ({ navigation }: Props) => {
           {/* Logo Section */}
           <View className="mb-3 items-center">
             <Image source={iconImg} style={{ width: 70, height: 70, marginBottom: 12, backgroundColor: 'transparent' }} resizeMode="contain" />
-            <Text className="text-3xl font-bold text-foreground mb-2 tracking-tight">Instantlly Cards</Text>
+            <View className="mb-2"><BrandLockup size="lg" /></View>
             <Text className="text-sm text-muted-foreground font-medium tracking-wide">Business, Growth, Platform</Text>
           </View>
 
@@ -342,61 +336,6 @@ const Auth = ({ navigation }: Props) => {
                     </Text>
                   )}
                 </View>
-
-                {/* Account Type Toggle (Sign Up Only) */}
-                {isSignUp && (
-                  <View className="gap-1.5">
-                    <Text className="text-sm font-bold text-foreground">Account Type</Text>
-                    <View className="flex-row gap-2">
-                      <Pressable
-                        onPress={() => { setRoleTab("customer"); setBusinessName(""); }}
-                        style={[
-                          styles.roleTab,
-                          roleTab === "customer" ? styles.roleTabActive : styles.roleTabInactive
-                        ]}
-                      >
-                        <Users size={18} color={roleTab === "customer" ? "#ffffff" : colors.foreground} />
-                        <Text style={[styles.roleTabText, roleTab === "customer" ? styles.roleTabTextActive : styles.roleTabTextInactive]}>
-                          Customer
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => setRoleTab("business")}
-                        style={[
-                          styles.roleTab,
-                          roleTab === "business" ? styles.roleTabActive : styles.roleTabInactive
-                        ]}
-                      >
-                        <Store size={18} color={roleTab === "business" ? "#ffffff" : colors.foreground} />
-                        <Text style={[styles.roleTabText, roleTab === "business" ? styles.roleTabTextActive : styles.roleTabTextInactive]}>
-                          Business
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
-
-                {/* Business Name Field (Sign Up + Business only) */}
-                {isSignUp && roleTab === "business" && (
-                  <View className="gap-1.5">
-                    <Text className="text-sm font-bold text-foreground">
-                      Business Name / Company Name <Text className="text-red-500">*</Text>
-                    </Text>
-                    <View className="relative">
-                      <Input
-                        placeholder="Enter your business or company name"
-                        value={businessName}
-                        onChangeText={setBusinessName}
-                        autoCapitalize="words"
-                        className="pl-4 h-12 rounded-2xl text-sm border-0 bg-muted text-foreground"
-                        placeholderTextColor={colors.mutedForeground}
-                      />
-                    </View>
-                    {businessName.length === 0 && (
-                      <Text className="text-xs text-muted-foreground">This field is required for business accounts</Text>
-                    )}
-                  </View>
-                )}
 
                 {/* Password Field */}
                 <View className="gap-1.5">
@@ -494,8 +433,6 @@ const Auth = ({ navigation }: Props) => {
                   setPhone("");
                   setPassword("");
                   setConfirmPassword("");
-                  setBusinessName("");
-                  setRoleTab("customer");
                 }}
                 style={styles.toggleButton}
               >
@@ -625,38 +562,6 @@ const Auth = ({ navigation }: Props) => {
 };
 
 const makeStyles = (colors: typeof defaultColors) => StyleSheet.create({
-  roleTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 12,
-    paddingVertical: 10,
-  },
-  roleTabActive: {
-    backgroundColor: '#22c55e',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
-  },
-  roleTabInactive: {
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  roleTabText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-  },
-  roleTabTextActive: {
-    color: '#ffffff',
-  },
-  roleTabTextInactive: {
-    color: colors.foreground,
-  },
   submitButton: {
     width: '100%',
     height: 48,

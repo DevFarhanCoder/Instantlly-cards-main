@@ -50,8 +50,8 @@ export function useNotifications() {
 
   const { data, isLoading, refetch } = useGetNotificationsQuery(undefined, {
     skip: !user,
-    pollingInterval: 10000,
-    refetchOnMountOrArgChange: true,
+    pollingInterval: 30000,
+    refetchOnMountOrArgChange: 20,
   });
 
   const [markReadMutation] = useMarkNotificationReadMutation();

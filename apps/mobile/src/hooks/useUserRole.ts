@@ -20,7 +20,7 @@ export function useUserRole() {
   const logKey = `${roles.join(",")}_${activeRole}_${effectiveRole}`;
   if (logKey !== lastLog.current) {
     lastLog.current = logKey;
-    console.log(`[useUserRole] roles=[${roles.join(', ')}] activeRole=${activeRole} → effective=${effectiveRole}`);
+    if (__DEV__) console.log(`[useUserRole] roles=[${roles.join(', ')}] activeRole=${activeRole} → effective=${effectiveRole}`);
   }
 
   return {

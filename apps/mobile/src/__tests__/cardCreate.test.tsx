@@ -50,6 +50,7 @@ jest.mock("../store/api/categoriesApi", () => ({
 
 jest.mock("../store/api/businessCardsApi", () => ({
   useUploadImageMutation: () => [jest.fn().mockReturnValue({ unwrap: () => Promise.resolve({ url: "https://cdn.example.com/logo.png" }) })],
+  useGetMyCardsQuery: () => ({ data: [], isLoading: false }),
 }));
 
 jest.mock("../lib/toast", () => ({

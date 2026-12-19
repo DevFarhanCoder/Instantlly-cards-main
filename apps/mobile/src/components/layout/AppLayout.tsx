@@ -1,13 +1,13 @@
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ReactNode, useMemo, useState } from "react";
+import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation, useRoute } from "@react-navigation/native";
+import { StackActions, useNavigation, useRoute } from "@react-navigation/native";
 import { Bell, MessageCircle, QrCode, Send, User } from "lucide-react-native";
 import BottomNav from "./BottomNav";
 import BannerAdSlot from "../ads/BannerAdSlot";
+import BrandLockup from "../BrandLockup";
 import { colors as defaultColors, useColors } from "../../theme/colors";
 import { useAuth } from "../../hooks/useAuth";
-import { useUserRole } from "../../hooks/useUserRole";
 import { useNotifications } from "../../hooks/useNotifications";
 import { FEATURES } from "../../lib/featureFlags";
 import BulkSendModal from "../BulkSendModal";
@@ -30,17 +30,17 @@ const AppLayout = ({
   const colors = useColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user } = useAuth();
-  const { activeRole } = useUserRole();
   const { unreadCount } = useNotifications();
+  // Reuse cached data when it is fresh (instead of refetching on every screen mount) and poll gently.
   const { data: conversations = [] } = useGetConversationsQuery(undefined, {
     skip: !user,
-    pollingInterval: 5000,
-    refetchOnMountOrArgChange: true,
+    pollingInterval: 15000,
+    refetchOnMountOrArgChange: 20,
   });
   const { data: groups = [] } = useGetGroupsQuery(undefined, {
     skip: !user,
-    pollingInterval: 5000,
-    refetchOnMountOrArgChange: true,
+    pollingInterval: 15000,
+    refetchOnMountOrArgChange: 20,
   });
   const chatUnreadCount = conversations
     .filter((c) => !c.isGroup)
@@ -49,22 +49,13 @@ const AppLayout = ({
   const combinedUnreadCount = (unreadCount || 0) + chatUnreadCount + groupUnreadCount;
   const combinedUnreadLabel = combinedUnreadCount > 99 ? "99+" : String(combinedUnreadCount);
   const chatUnreadLabel = (chatUnreadCount + groupUnreadCount) > 99 ? "99+" : String(chatUnreadCount + groupUnreadCount);
-  const enterAnim = useRef(new Animated.Value(0)).current;
   const [showBulkSend, setShowBulkSend] = useState(false);
   const compactHeader = width < 390;
-  const isBusinessRole = Boolean(user && activeRole === "business");
-  const denseHeader = compactHeader || (isBusinessRole && width < 440);
-  const narrowBusinessHeader = isBusinessRole && width < 390;
+  const denseHeader = compactHeader;
   const effectiveHideAdBar = Boolean(hideAdBar || route?.params?.hideAdBar);
 
-  useEffect(() => {
-    enterAnim.setValue(0);
-    Animated.timing(enterAnim, {
-      toValue: 1,
-      duration: 260,
-      useNativeDriver: true,
-    }).start();
-  }, [enterAnim]);
+  // Tab-style jump: reuse the Home screen if it is already in the stack instead of pushing another copy.
+  const goHome = () => navigation.dispatch(StackActions.popTo("Home"));
 
   return (
     <SafeAreaView style={styles.container}>
@@ -72,40 +63,10 @@ const AppLayout = ({
         <View style={styles.brandCol}>
           <Pressable
             style={styles.brand}
-            onPress={() => navigation.navigate("Home")}
+            onPress={goHome}
           >
             <Image source={iconImg} style={[styles.logo, denseHeader && styles.logoDense]} />
-            <Text
-              style={[
-                styles.brandText,
-                compactHeader && styles.brandTextCompact,
-                denseHeader && styles.brandTextDense,
-                narrowBusinessHeader && styles.brandTextNarrowBusiness,
-              ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-            >
-              <Text style={styles.brandDark}>Instant</Text>
-              <Text style={styles.brandBlue}>lly</Text>
-              <Text style={styles.brandDark}> Cards</Text>
-            </Text>
-            {isBusinessRole && (
-              <View
-                style={[
-                  styles.roleBadgeBusiness,
-                  compactHeader && styles.roleBadgeBusinessCompact,
-                  denseHeader && styles.roleBadgeBusinessDense,
-                  narrowBusinessHeader && styles.roleBadgeBusinessNarrow,
-                  styles.roleBadgeNearBrand,
-                ]}
-              >
-                <View style={styles.roleDotBusiness} />
-                <Text style={[styles.roleBadgeTextBusiness, compactHeader && styles.roleBadgeTextBusinessCompact]}>
-                  BUSINESS
-                </Text>
-              </View>
-            )}
+            <BrandLockup size="sm" />
           </Pressable>
         </View>
         <View
@@ -113,7 +74,6 @@ const AppLayout = ({
             styles.headerActions,
             compactHeader && styles.headerActionsCompact,
             denseHeader && styles.headerActionsDense,
-            narrowBusinessHeader && styles.headerActionsNarrowBusiness,
           ]}
         >
           <Pressable
@@ -122,7 +82,6 @@ const AppLayout = ({
               styles.iconButton,
               compactHeader && styles.iconButtonCompact,
               denseHeader && styles.iconButtonDense,
-              narrowBusinessHeader && styles.iconButtonNarrowBusiness,
             ]}
           >
             <Bell size={20} color={colors.foreground} />
@@ -140,7 +99,6 @@ const AppLayout = ({
               styles.iconButton,
               compactHeader && styles.iconButtonCompact,
               denseHeader && styles.iconButtonDense,
-              narrowBusinessHeader && styles.iconButtonNarrowBusiness,
             ]}
           >
             <QrCode size={20} color={colors.foreground} />
@@ -151,7 +109,6 @@ const AppLayout = ({
               styles.iconButton,
               compactHeader && styles.iconButtonCompact,
               denseHeader && styles.iconButtonDense,
-              narrowBusinessHeader && styles.iconButtonNarrowBusiness,
             ]}
           >
             <MessageCircle size={20} color={colors.foreground} />
@@ -169,7 +126,6 @@ const AppLayout = ({
               styles.iconButton,
               compactHeader && styles.iconButtonCompact,
               denseHeader && styles.iconButtonDense,
-              narrowBusinessHeader && styles.iconButtonNarrowBusiness,
             ]}
           >
             {user?.email ? (
@@ -183,24 +139,9 @@ const AppLayout = ({
         </View>
       </View>
 
-      <Animated.View
-        style={[
-          styles.content,
-          {
-            opacity: enterAnim,
-            transform: [
-              {
-                translateY: enterAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [8, 0],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
+      <View style={styles.content}>
         {children}
-      </Animated.View>
+      </View>
 
       {!headerOnly && (
         <>
@@ -277,20 +218,6 @@ const makeStyles = (colors: typeof defaultColors) =>
     height: 24,
     width: 24,
   },
-  brandText: {
-    fontSize: 16,
-    fontWeight: "700",
-    flexShrink: 1,
-  },
-  brandTextCompact: {
-    fontSize: 14,
-  },
-  brandTextDense: {
-    fontSize: 14,
-  },
-  brandTextNarrowBusiness: {
-    fontSize: 13,
-  },
   brandDark: {
     color: colors.foreground,
   },
@@ -312,10 +239,6 @@ const makeStyles = (colors: typeof defaultColors) =>
     gap: 4,
     marginLeft: 6,
   },
-  headerActionsNarrowBusiness: {
-    gap: 3,
-    marginLeft: 4,
-  },
   iconButton: {
     height: 40,
     width: 40,
@@ -333,11 +256,6 @@ const makeStyles = (colors: typeof defaultColors) =>
     height: 34,
     width: 34,
     borderRadius: 17,
-  },
-  iconButtonNarrowBusiness: {
-    height: 32,
-    width: 32,
-    borderRadius: 16,
   },
   fab: {
     position: "absolute",
@@ -405,61 +323,6 @@ const makeStyles = (colors: typeof defaultColors) =>
   },
   adBar: {
     // Full-bleed: no padding so ad images span edge-to-edge
-  },
-  roleBadgeBusiness: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 20,
-    gap: 4,
-    marginLeft: 8,
-    marginRight: 4,
-    borderWidth: 1,
-    borderColor: "#2563eb",
-    backgroundColor: "transparent",
-    flexShrink: 1,
-  },
-  roleBadgeBusinessCompact: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    gap: 3,
-    marginLeft: 4,
-    marginRight: 2,
-  },
-  roleBadgeBusinessDense: {
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    gap: 3,
-    marginLeft: 1,
-    marginRight: 1,
-  },
-  roleBadgeNearBrand: {
-    marginLeft: 8,
-    marginRight: 0,
-    flexShrink: 0,
-  },
-  roleBadgeBusinessNarrow: {
-    paddingHorizontal: 3,
-    paddingVertical: 2,
-    marginLeft: 5,
-  },
-  roleDotBusiness: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: "#2563eb",
-  },
-  roleBadgeTextBusiness: {
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: "#2563eb",
-  },
-  roleBadgeTextBusinessCompact: {
-    fontSize: 7,
-    letterSpacing: 0.3,
   },
   });
 

@@ -159,7 +159,7 @@ const Events = () => {
       date: selectedDate ? selectedDate.toISOString().split("T")[0] : undefined,
       priceType: priceType === "all" ? undefined : priceType,
     },
-    { refetchOnMountOrArgChange: true }
+    { refetchOnMountOrArgChange: 30 }
   );
 
   // Reset limit when search, tab, category, date, or price type changes
