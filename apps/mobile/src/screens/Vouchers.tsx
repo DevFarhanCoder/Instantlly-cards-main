@@ -63,7 +63,7 @@ const getExpiryLabel = (expiresAt: string | null) => {
 function VoucherImage({ voucher, emojiSize }: { voucher: Voucher; emojiSize: number }) {
   const uri = voucher.image_url || voucher.banner_url;
   return uri ? (
-    <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+    <Image source={{ uri }} style={styles.fillImage} resizeMode="contain" />
   ) : (
     <Text style={{ fontSize: emojiSize }}>{emojiImages[voucher.category] || "🎁"}</Text>
   );
@@ -323,6 +323,7 @@ const Vouchers = () => {
 };
 
 const styles = StyleSheet.create({
+  fillImage: { position: "absolute", width: "100%", height: "100%" },
   list: { padding: 16, gap: 12 },
   headerBlock: { gap: 14, marginBottom: 2 },
   topRow: { flexDirection: "row", alignItems: "center", gap: 10 },

@@ -77,6 +77,6 @@ const styles = StyleSheet.create({
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 6 },
   row: { flexDirection: "row", width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
   item: { flex: 1, alignItems: "center", minHeight: 50, justifyContent: "center", gap: 2 },
-  pill: { paddingHorizontal: 18, paddingVertical: 4, borderRadius: 16 },
+  pill: { paddingHorizontal: 18, paddingVertical: 4, borderRadius: 16, overflow: "hidden" },
   label: { fontSize: 11, fontWeight: "700" },
 });

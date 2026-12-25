@@ -2,7 +2,7 @@
  * Shared building blocks so every screen looks and behaves the same way.
  * Colours come from the existing theme; nothing here introduces new ones.
  */
-import { memo, ReactNode } from "react";
+import { memo, ReactNode, useState } from "react";
 import {
   Image,
   Pressable,
@@ -19,17 +19,30 @@ import {
 import { ArrowLeft, ChevronRight, Search, X } from "lucide-react-native";
 import { useColors } from "../../theme/colors";
 
-/** Pressable with instant visual feedback, so every tap feels acknowledged. */
+/**
+ * Pressable with instant visual feedback, so every tap feels acknowledged.
+ * `style` must stay a plain value: NativeWind drops function styles on devices.
+ */
 export function Tap({
   style,
   children,
+  onPressIn,
+  onPressOut,
   ...props
 }: Omit<PressableProps, "style" | "children"> & { style?: StyleProp<ViewStyle>; children?: ReactNode }) {
+  const [pressed, setPressed] = useState(false);
   return (
     <Pressable
-      android_ripple={{ color: "#00000012" }}
       {...props}
-      style={({ pressed }) => [style, pressed && styles.pressed]}
+      onPressIn={(event) => {
+        setPressed(true);
+        onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        setPressed(false);
+        onPressOut?.(event);
+      }}
+      style={[style, pressed && styles.pressed]}
     >
       {children}
     </Pressable>

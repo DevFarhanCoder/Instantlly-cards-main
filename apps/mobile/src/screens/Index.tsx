@@ -394,7 +394,7 @@ const TrendingSection = memo(function TrendingSection() {
           <Tap key={card.id} style={[surface(colors), styles.railCard]} onPress={() => navigation.navigate("BusinessDetail", { id: card.id })}>
             <View style={styles.trendingTop}>
               <View style={[styles.smallLogo, { backgroundColor: `${colors.primary}14` }]}>
-                {card.logo_url ? <Image source={{ uri: card.logo_url }} style={StyleSheet.absoluteFill} /> : <Text>🏢</Text>}
+                {card.logo_url ? <Image source={{ uri: card.logo_url }} style={styles.fillImage} /> : <Text>🏢</Text>}
               </View>
               <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "800" }}>#{i + 1}</Text>
             </View>
@@ -433,7 +433,7 @@ const Recommendations = memo(function Recommendations() {
                 <Tap key={cardId} style={[surface(colors), styles.recommendation]} onPress={() => navigation.navigate("BusinessDetail", { id: cardId })}>
                   <View style={styles.trendingTop}>
                     <View style={[styles.smallLogo, { backgroundColor: `${colors.primary}14` }]}>
-                      {card.logo_url ? <Image source={{ uri: card.logo_url }} style={StyleSheet.absoluteFill} /> : <Text>🏢</Text>}
+                      {card.logo_url ? <Image source={{ uri: card.logo_url }} style={styles.fillImage} /> : <Text>🏢</Text>}
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.cardTitle, { color: colors.foreground }]} numberOfLines={1}>{card.full_name}</Text>
@@ -455,6 +455,7 @@ const Recommendations = memo(function Recommendations() {
 });
 
 const styles = StyleSheet.create({
+  fillImage: { position: "absolute", width: "100%", height: "100%" },
   fab: {
     position: "absolute",
     right: 16,
