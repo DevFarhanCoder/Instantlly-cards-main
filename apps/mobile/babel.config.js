@@ -8,5 +8,6 @@ module.exports = function (api) {
       // Skip NativeWind in test env — it requires react-native-worklets which isn't needed for unit tests
       ...(isTest ? [] : ["nativewind/babel"]),
     ],
+    plugins: ["./babel-max-font-scale"],
   };
 };

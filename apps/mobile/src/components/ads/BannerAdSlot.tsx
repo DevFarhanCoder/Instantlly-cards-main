@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   Image,
   Linking,
   Modal,
@@ -10,13 +9,13 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useNavigation, useIsFocused } from "@react-navigation/native";
 import { X } from "lucide-react-native";
 import { useActiveAds, useRecordImpression, useRecordClick } from "../../hooks/useActiveAds";
 import { getAdBottomImageUrl, getAdFullscreenImageUrl, prepareAdsForDisplay } from "../../utils/urlNormalizer";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const BOTTOM_HEIGHT = 100;
 const IMAGE_TIME = 5000; // 5s per ad
 
@@ -69,6 +68,11 @@ interface BannerAdSlotProps {
 let _savedCarouselIndex = 1;
 
 const BannerAdSlot = ({ variant = "inline", adType }: BannerAdSlotProps) => {
+  const { width: windowWidth } = useWindowDimensions();
+  // Banners are 624×174; keep that shape and don't stretch them on tablets.
+  const slideWidth = Math.min(windowWidth, 480);
+  const slideHeight = Math.round(slideWidth / 3.6);
+  const SCREEN_WIDTH = slideWidth;
   const { data: rawAds = [], isLoading } = useActiveAds(adType || "banner");
   const navigation = useNavigation<any>();
   const isFocused = useIsFocused();
@@ -142,7 +146,7 @@ const BannerAdSlot = ({ variant = "inline", adType }: BannerAdSlotProps) => {
       scrollRef.current?.scrollTo({ x: idx * SCREEN_WIDTH, animated: false });
     }, 50);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFocused]);
+  }, [isFocused, SCREEN_WIDTH]);
 
   /* ── Auto-scroll (only when focused) ── */
   useEffect(() => {
@@ -179,7 +183,7 @@ const BannerAdSlot = ({ variant = "inline", adType }: BannerAdSlotProps) => {
         timerRef.current = null;
       }
     };
-  }, [initialized, isFocused, infiniteAds.length, hasInfinite]);
+  }, [initialized, isFocused, infiniteAds.length, hasInfinite, SCREEN_WIDTH]);
 
   /* ── Handle manual scroll ── */
   const handleScrollEnd = useCallback(
@@ -211,7 +215,7 @@ const BannerAdSlot = ({ variant = "inline", adType }: BannerAdSlotProps) => {
         }
       }
     },
-    [activeIndex, hasInfinite, infiniteAds.length],
+    [activeIndex, hasInfinite, infiniteAds.length, SCREEN_WIDTH],
   );
 
   /* ── Image URL helpers ── */
@@ -306,7 +310,7 @@ const BannerAdSlot = ({ variant = "inline", adType }: BannerAdSlotProps) => {
   }
 
   return (
-    <View style={styles.container} testID="banner-ad-slot">
+    <View style={[styles.container, { width: SCREEN_WIDTH, height: slideHeight }]} testID="banner-ad-slot">
       {/* Loading state */}
       {isLoading && (
         <View style={styles.center} testID="ad-loading">
@@ -335,7 +339,7 @@ const BannerAdSlot = ({ variant = "inline", adType }: BannerAdSlotProps) => {
           testID="ad-carousel"
         >
           {(hasInfinite ? infiniteAds : ads).map((ad, index) => (
-            <View key={`${ad.id}-${index}`} style={styles.slide} testID={`ad-slide-${ad.id}`}>
+            <View key={`${ad.id}-${index}`} style={[styles.slide, { width: SCREEN_WIDTH, height: slideHeight }]} testID={`ad-slide-${ad.id}`}>
               {renderBottomMedia(ad)}
 
               {/* Tap layer */}
@@ -399,13 +403,9 @@ export default BannerAdSlot;
 const styles = StyleSheet.create({
   /* Bottom bar */
   container: {
-    height: BOTTOM_HEIGHT,
-    backgroundColor: "#000",
+    alignSelf: "center",
   },
-  slide: {
-    width: SCREEN_WIDTH,
-    height: BOTTOM_HEIGHT,
-  },
+  slide: {},
   mediaContainer: {
     width: "100%",
     height: "100%",

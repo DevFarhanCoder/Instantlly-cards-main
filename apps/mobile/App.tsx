@@ -36,8 +36,8 @@ export default function App() {
     })();
   }, []);
 
+  // The version check runs in the background; the app opens without waiting for it.
   const {
-    checking,
     mustUpdate,
     shouldUpdate,
     updateUrl,
@@ -45,7 +45,7 @@ export default function App() {
     dismiss,
   } = useForceUpdate();
 
-  if (!fontsLoaded || checking) {
+  if (!fontsLoaded) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator color={colors.primary} />

@@ -12,8 +12,11 @@ import { PromotionProvider } from "./contexts/PromotionContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { LocationProvider } from "./contexts/LocationContext";
 
-// Keep React Query client for existing hooks that haven't migrated to RTK Query yet
-const queryClient = new QueryClient();
+// Keep React Query client for existing hooks that haven't migrated to RTK Query yet.
+// Data stays fresh for a minute so reopening a screen shows it instantly instead of refetching.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 60_000, gcTime: 5 * 60_000, refetchOnWindowFocus: false } },
+});
 
 const ENABLE_SAFE_AREA = true;
 const ENABLE_AUTH = true;

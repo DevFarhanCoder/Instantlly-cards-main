@@ -27,14 +27,13 @@ ExpoNotifications.setNotificationHandler({
 
 // Ref used to navigate from outside the React tree (notification tap handler)
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
-import Index from "../screens/Index";
-import MyCards from "../screens/MyCards";
+import MainTabs from "./MainTabs";
 import Messaging from "../screens/Messaging";
+import MyPromotions from "../screens/MyPromotions";
 import MyVouchers from "../screens/MyVouchers";
 import MyCreatedVouchers from "../screens/MyCreatedVouchers";
 import VoucherScanner from "../screens/VoucherScanner";
 import VoucherStaff from "../screens/VoucherStaff";
-import Vouchers from "../screens/Vouchers";
 import VoucherDetail from "../screens/VoucherDetail";
 import PlaceholderScreen from "../screens/PlaceholderScreen";
 import Profile from "../screens/Profile";
@@ -69,7 +68,6 @@ import CreditsScreen from "../screens/Credits";
 import TransferCreditsScreen from "../screens/TransferCredits";
 import CreditsHistoryScreen from "../screens/referral/CreditsHistory";
 import SendCreditsScreen from "../screens/SendCredits";
-import Events from "../screens/Events";
 import EventDetail from "../screens/EventDetail";
 import EventCreate from "../screens/EventCreate";
 import EventScanner from "../screens/EventScanner";
@@ -98,47 +96,36 @@ import AdminAdDetail from "../screens/AdminAdDetail";
 import GroupChat from "../screens/GroupChat";
 import GroupJoin from "../screens/GroupJoin";
 import ServiceSelection from "../screens/ServiceSelection";
-import AppLayout from "../components/layout/AppLayout";
+import StackLayout from "../components/layout/StackLayout";
 import type { RootStackParamList } from "./routes";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-// withLayout wraps a screen in AppLayout (header + bottom nav).
+// withLayout wraps a screen in StackLayout (instant frame + ad banner).
 // All wrapped components are defined at module level so their reference is
 // stable across re-renders. If they were defined inside AppNavigator's JSX,
 // React Navigation would see a new component identity on every parent render
 // and unmount + remount the active screen — causing the "loads twice" bug.
 
-const withLayout = (Screen: any) => (props: any) => (
-  <AppLayout>
+const withLayout = (Screen: any, options?: { showAd?: boolean; padTop?: boolean }) => (props: any) => (
+  <StackLayout showAd={options?.showAd} padTop={options?.padTop}>
     <Screen {...props} />
-  </AppLayout>
+  </StackLayout>
 );
 
 const placeholder = (title: string) => (props: any) => (
-  <AppLayout>
+  <StackLayout title={title}>
     <PlaceholderScreen
       title={title}
       subtitle={
         props?.route?.params?.tab ? `Tab: ${props.route.params.tab}` : undefined
       }
     />
-  </AppLayout>
-);
-
-const plainPlaceholder = (title: string) => (props: any) => (
-  <PlaceholderScreen
-    title={title}
-    subtitle={
-      props?.route?.params?.tab ? `Tab: ${props.route.params.tab}` : undefined
-    }
-  />
+  </StackLayout>
 );
 
 // ─── Stable screen components (module-level) ─────────────────────────────────
-const HomeScreen           = withLayout(Index);
-const MyCardsScreen        = withLayout(MyCards);
 const CardCreateScreen     = withLayout(CardCreate);
 const BusinessPromotionFormScreen = withLayout(BusinessPromotionForm);
 const PremiumPlanSelectionScreen = withLayout(PremiumPlanSelection);
@@ -147,7 +134,7 @@ const BusinessDetailScreen = withLayout(BusinessDetail);
 const CategoryDetailScreen = withLayout(CategoryDetail);
 const SubcategoryDetailScreen = withLayout(SubcategoryDetail);
 const MessagingScreen      = withLayout(Messaging);
-const VouchersScreen       = withLayout(Vouchers);
+const MyPromotionsScreen   = withLayout(MyPromotions);
 const VoucherDetailScreen  = withLayout(VoucherDetail);
 const MyVouchersScreen     = withLayout(MyVouchers);
 const MyCreatedVouchersScreen = withLayout(MyCreatedVouchers);
@@ -155,7 +142,6 @@ const VoucherScannerScreen = withLayout(VoucherScanner);
 const AdsScreen            = withLayout(Ads);
 const AdCreateScreen       = withLayout(AdCreate);
 const AdDashboardScreen    = withLayout(AdDashboard);
-const EventsScreen         = withLayout(Events);
 const EventDetailScreen    = withLayout(EventDetail);
 const EventScannerScreen   = withLayout(EventScanner);
 const CardScannerScreen    = withLayout(CardScanner);
@@ -184,8 +170,8 @@ const MyFavouritesScreen   = withLayout(MyFavourites);
 const TrackBookingScreen   = withLayout(TrackBooking);
 const BookingDetailScreen  = withLayout(BookingDetail);
 const EventEditScreen          = withLayout(EventEdit);
-const EventAgendaEditScreen    = (props: any) => <EventAgendaEdit {...props} />;
-const EventStaffManageScreen   = (props: any) => <EventStaffManage {...props} />;
+const EventAgendaEditScreen    = withLayout(EventAgendaEdit, { showAd: false, padTop: false });
+const EventStaffManageScreen   = withLayout(EventStaffManage, { showAd: false, padTop: false });
 const EventRegistrationsScreen = withLayout(EventRegistrations);
 const PassDetailScreen = withLayout(PassDetail);
 const QRViewScreen = withLayout(QRView);
@@ -198,17 +184,47 @@ const CreditsScreenWrapped = withLayout(CreditsScreen);
 const TransferCreditsWrapped = withLayout(TransferCreditsScreen);
 const CreditsHistoryWrapped = withLayout(CreditsHistoryScreen);
 const SendCreditsWrapped = withLayout(SendCreditsScreen);
-const AdminAdDetailScreen  = (props: any) => <AdminAdDetail {...props} />;
-const GroupChatScreen      = (props: any) => <AppLayout headerOnly><GroupChat {...props} /></AppLayout>;
-const NotFoundScreen       = plainPlaceholder("Not Found");
-const ServiceSelectionScreen = (props: any) => <ServiceSelection {...props} />;
+const AdminAdDetailScreen  = withLayout(AdminAdDetail, { showAd: false });
+const GroupChatScreen      = withLayout(GroupChat, { showAd: false });
+const AuthScreen           = withLayout(Auth, { showAd: false });
+const ForgotPasswordPhoneScreen = withLayout(ForgotPasswordPhone, { showAd: false });
+const ForgotPasswordOTPScreen = withLayout(ForgotPasswordOTP, { showAd: false });
+const ForgotPasswordResetScreen = withLayout(ForgotPasswordReset, { showAd: false });
+const NotFoundScreen       = placeholder("Not Found");
+const ServiceSelectionScreen = withLayout(ServiceSelection, { showAd: false });
 const VoucherStaffScreen   = withLayout(VoucherStaff);
+
+// The four tab screens live inside "Main". Screens call navigate("Home" | "MyCards" | ...),
+// so those requests are redirected here: pop back to Main and select the tab.
+const TAB_ROUTES = new Set(["Home", "MyCards", "Events", "Vouchers"]);
+const redirectTabRoutes = (original: any) => ({
+  getStateForAction(state: any, action: any, options: any) {
+    if (
+      ["NAVIGATE", "PUSH", "REPLACE", "POP_TO"].includes(action.type) &&
+      TAB_ROUTES.has(action.payload?.name)
+    ) {
+      return original.getStateForAction(
+        state,
+        {
+          type: "POP_TO",
+          source: action.source,
+          target: action.target,
+          payload: { name: "Main", params: { screen: action.payload.name, params: action.payload.params } },
+        },
+        options,
+      );
+    }
+    return original.getStateForAction(state, action, options);
+  },
+});
 
 // ─── Deep link config ────────────────────────────────────────────────────────
 const linking = {
   prefixes: ['instantllycards://', 'https://instantlly.lovable.app', 'https://instantllycards.com'],
   config: {
+    initialRouteName: 'Main' as const,
     screens: {
+      Main: { screens: { Home: 'Home', MyCards: 'MyCards', Events: 'Events', Vouchers: 'Vouchers' } },
       // instantllycards://join?code=XXXX
       GroupJoin: { path: 'join' },
       // instantllycards://signup?utm_campaign=ABC123XY → Auth screen, referral code as route param
@@ -655,43 +671,22 @@ const AppNavigator = () => {
   return (
     <NavigationContainer ref={navigationRef} linking={linking}>
       <Stack.Navigator
-        initialRouteName="Home"
+        initialRouteName="Main"
+        UNSTABLE_router={redirectTabRoutes}
         screenOptions={{
           headerShown: false,
-          animation: 'default', // Default animation for most screens
-          freezeOnBlur: true, // stop re-rendering screens that are behind the current one
+          animation: 'slide_from_right',
+          animationDuration: 200,
         }}
       >
-        {/* Bottom Tab Screens - No animation for instant switching */}
-        <Stack.Screen 
-          name="Home" 
-          component={HomeScreen} 
-          options={{ animation: 'none' }}
-        />
-        <Stack.Screen 
-          name="MyCards" 
-          component={MyCardsScreen} 
-          options={{ animation: 'none' }}
-        />
-        <Stack.Screen 
-          name="Events" 
-          component={EventsScreen} 
-          options={{ animation: 'none' }}
-        />
-        <Stack.Screen 
-          name="Vouchers" 
-          component={VouchersScreen} 
-          options={{ animation: 'none' }}
-        />
+        <Stack.Screen name="Main" component={MainTabs} />
         <Stack.Screen 
           name="Ads" 
           component={AdsScreen} 
-          options={{ animation: 'none' }}
         />
         <Stack.Screen 
           name="BusinessDashboard" 
           component={BusinessDashboardScreen} 
-          options={{ animation: 'none' }}
         />
         <Stack.Screen 
           name="BusinessSelectorScreen" 
@@ -700,21 +695,18 @@ const AppNavigator = () => {
         <Stack.Screen 
           name="BusinessAnalytics" 
           component={BusinessAnalyticsScreen} 
-          options={{ animation: 'none' }}
         />
         <Stack.Screen 
           name="Dashboard" 
           component={DashboardScreen} 
-          options={{ animation: 'none' }}
         />
         <Stack.Screen
           name="AdminDashboard"
           component={AdminDashboardScreen}
-          options={{ animation: 'none' }}
         />
         <Stack.Screen name="AdminAdDetail" component={AdminAdDetailScreen} />
+        <Stack.Screen name="MyPromotions" component={MyPromotionsScreen} />
 
-        {/* Other screens with default slide animation */}
         <Stack.Screen name="CardCreate" component={CardCreateScreen} />
         <Stack.Screen name="BusinessPromotionForm" component={BusinessPromotionFormScreen} />
         <Stack.Screen name="PremiumPlanSelection" component={PremiumPlanSelectionScreen} />
@@ -768,10 +760,10 @@ const AppNavigator = () => {
         <Stack.Screen name="TransferCredits" component={TransferCreditsWrapped} />
         <Stack.Screen name="CreditsHistory" component={CreditsHistoryWrapped} />
         <Stack.Screen name="SendCredits" component={SendCreditsWrapped} />
-        <Stack.Screen name="Auth" component={Auth} />
-        <Stack.Screen name="ForgotPasswordPhone" component={ForgotPasswordPhone} />
-        <Stack.Screen name="ForgotPasswordOTP" component={ForgotPasswordOTP} />
-        <Stack.Screen name="ForgotPasswordReset" component={ForgotPasswordReset} />
+        <Stack.Screen name="Auth" component={AuthScreen} />
+        <Stack.Screen name="ForgotPasswordPhone" component={ForgotPasswordPhoneScreen} />
+        <Stack.Screen name="ForgotPasswordOTP" component={ForgotPasswordOTPScreen} />
+        <Stack.Screen name="ForgotPasswordReset" component={ForgotPasswordResetScreen} />
         <Stack.Screen name="ServiceSelection" component={ServiceSelectionScreen} options={{ gestureEnabled: false }} />
         <Stack.Screen name="GroupJoin" component={GroupJoin} />
         <Stack.Screen name="NotFound" component={NotFoundScreen} />

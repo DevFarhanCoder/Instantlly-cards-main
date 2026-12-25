@@ -1,5 +1,15 @@
+import type { NavigatorScreenParams } from "@react-navigation/native";
+
+export type MainTabParamList = {
+  Home: undefined;
+  MyCards: { plan?: string } | undefined;
+  Events: undefined;
+  Vouchers: undefined;
+};
+
 export type RootStackParamList = {
   Home: undefined;
+  MyPromotions: undefined;
   MyCards: undefined;
   CardCreate: { cardId?: string; plan?: string; skipPreview?: boolean } | undefined;
   BusinessPromotionForm: { plan?: string } | undefined;
@@ -18,6 +28,7 @@ export type RootStackParamList = {
   AdCreate: { cardId?: string } | undefined;
   AdDashboard: undefined;
   Events: undefined;
+  Main: NavigatorScreenParams<MainTabParamList> | undefined;
   EventDetail: { id: string } | undefined;
   EventScanner: { eventId?: number; id?: number } | undefined;
   CardScanner: undefined;

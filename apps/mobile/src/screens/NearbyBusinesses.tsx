@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Image, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { MapPin, MessageCircle, Navigation, Phone } from "lucide-react-native";
+import { ArrowLeft, MapPin, MessageCircle, Navigation, Phone } from "lucide-react-native";
 import { PageLoader } from "../components/ui/page-loader";
 import { useDirectoryCards } from "../hooks/useDirectoryCards";
 import { useUserLocation, getDistanceKm, formatDistance } from "../hooks/useUserLocation";
@@ -43,6 +43,9 @@ const NearbyBusinesses = () => {
     <View className="flex-1 bg-background">
       <View className="bg-card border-b border-border px-4 py-4">
         <View className="flex-row items-center gap-2">
+          <Pressable onPress={() => navigation.goBack()} hitSlop={10} accessibilityLabel="Go back">
+            <ArrowLeft size={22} color={colors.foreground} />
+          </Pressable>
           <Navigation size={18} color={colors.primary} />
           <Text className="text-lg font-bold text-foreground">Nearby Businesses</Text>
         </View>
@@ -62,7 +65,7 @@ const NearbyBusinesses = () => {
             onPress={() => setMaxKm(km)}
             className="text-xs"
           >
-            {km} km
+            {`${km} km`}
           </Button>
         ))}
       </View>

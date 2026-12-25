@@ -1,3 +1,4 @@
+import './src/lib/silenceLogs';
 import { registerRootComponent } from 'expo';
 import { enableFreeze } from 'react-native-screens';
 

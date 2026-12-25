@@ -1,21 +1,41 @@
-import { useCallback, useMemo, useState, useEffect } from "react";
-import { Dimensions, Modal, Platform, Pressable, Image, RefreshControl, SafeAreaView, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
-import { useNavigation } from "@react-navigation/native";
-import { ChevronDown, ChevronRight, Clock, Filter, MapPin, Search, Ticket, Users, X } from "lucide-react-native";
-import { Badge } from "../components/ui/badge";
-import { Button } from "../components/ui/button";
-import { Card, CardContent } from "../components/ui/card";
-import { Input } from "../components/ui/input";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FlatList,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useNavigation, useScrollToTop } from "@react-navigation/native";
+import { ChevronDown, Clock, Filter, MapPin, Ticket, Users } from "lucide-react-native";
+import {
+  ActionButton,
+  Chip,
+  ChipRow,
+  EmptyState,
+  IconButton,
+  SearchBar,
+  SectionTitle,
+  surface,
+  Tap,
+} from "../components/design";
 import { Skeleton } from "../components/ui/skeleton";
 import { PinchZoomImage } from "../components/PinchZoomImage";
 import { voucherCategories } from "../data/categories";
 import { useVouchers, type Voucher } from "../hooks/useVouchers";
 import { useAppLocation } from "../contexts/LocationContext";
 import { applyVoucherOrder, loadVoucherOrder } from "../lib/voucherOrder";
-import { cn, formatINR } from "../lib/utils";
-import { colors as staticColors, useColors } from "../theme/colors";
+import { formatINR } from "../lib/utils";
+import { useColors } from "../theme/colors";
+import { useResponsive } from "../theme/responsive";
 import { differenceInDays, isValid } from "date-fns";
-import { useIconColor } from "../theme/colors";
 import { LocationPickerModal } from "../components/ui/LocationPickerModal";
 
 const emojiImages: Record<string, string> = {
@@ -40,407 +60,260 @@ const getExpiryLabel = (expiresAt: string | null) => {
   return `${days} days left`;
 };
 
-const Vouchers = () => {
-  const iconColor = useIconColor();
+function VoucherImage({ voucher, emojiSize }: { voucher: Voucher; emojiSize: number }) {
+  const uri = voucher.image_url || voucher.banner_url;
+  return uri ? (
+    <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+  ) : (
+    <Text style={{ fontSize: emojiSize }}>{emojiImages[voucher.category] || "🎁"}</Text>
+  );
+}
+
+const DiscountTag = ({ label }: { label: string | null }) => {
   const colors = useColors();
+  return label ? (
+    <Text style={[styles.discount, { color: colors.primary, backgroundColor: `${colors.primary}14` }]} numberOfLines={1}>
+      {label} with code
+    </Text>
+  ) : null;
+};
+
+const VoucherRow = memo(function VoucherRow({ voucher, onPress }: { voucher: Voucher; onPress: (v: Voucher) => void }) {
+  const colors = useColors();
+  return (
+    <Tap style={[surface(colors), styles.voucher]} onPress={() => onPress(voucher)} accessibilityLabel={voucher.title}>
+      <View style={styles.voucherImage}>
+        <VoucherImage voucher={voucher} emojiSize={38} />
+      </View>
+      <View style={styles.voucherBody}>
+        <DiscountTag label={voucher.discount_label} />
+        <Text style={[styles.voucherTitle, { color: colors.foreground }]} numberOfLines={2}>
+          {voucher.title}
+        </Text>
+        <View style={styles.priceRow}>
+          <Text style={[styles.price, { color: colors.primary }]}>₹{formatINR(voucher.original_price)}</Text>
+          <View style={styles.meta}>
+            <Clock size={12} color={colors.mutedForeground} />
+            <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{getExpiryLabel(voucher.expires_at)}</Text>
+          </View>
+        </View>
+      </View>
+    </Tap>
+  );
+});
+
+type Row = { key: string; type: "label"; label: string } | { key: string; type: "voucher"; voucher: Voucher };
+
+const Vouchers = () => {
+  const colors = useColors();
+  const { contentWidth } = useResponsive();
   const navigation = useNavigation<any>();
+  const listRef = useRef<FlatList<Row>>(null);
+  useScrollToTop(listRef);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const { city: userCity, state: userState, isLoading: locationLoading, isManual, permissionDenied } = useAppLocation();
+  const { city: userCity, isLoading: locationLoading, permissionDenied } = useAppLocation();
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   // Always fetch all vouchers; we partition into nearby + others below.
-  const { data: vouchers = [], isLoading, isFetching, refetch: refetchVouchers } = useVouchers({ nearMe: false, limit: 200 });
-  const [bannerVoucher, setBannerVoucher] = useState<Voucher | null>(null);
+  const { data: vouchers = [], isLoading, refetch: refetchVouchers } = useVouchers({ nearMe: false, limit: 200 });
   const [voucherOrder, setVoucherOrder] = useState<string[]>([]);
+  const [selectedVoucher, setSelectedVoucher] = useState<Voucher | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Load voucher order on mount
   useEffect(() => {
-    loadVoucherOrder().then((order) => {
-      setVoucherOrder(order);
-    });
+    loadVoucherOrder().then(setVoucherOrder);
   }, []);
 
-  const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    try { await refetchVouchers(); } finally { setRefreshing(false); }
+    try {
+      await refetchVouchers();
+    } finally {
+      setRefreshing(false);
+    }
   }, [refetchVouchers]);
 
-  const filteredVouchers = useMemo(
-    () => {
-      const filtered = vouchers.filter((v) => {
-        const matchesSearch =
-          !searchQuery ||
-          v.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          (v.subtitle || "").toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesCategory = !selectedCategory || v.category === selectedCategory;
-        return matchesSearch && matchesCategory;
-      });
-      return applyVoucherOrder(filtered, voucherOrder);
-    },
-    [vouchers, searchQuery, selectedCategory, voucherOrder]
+  const filteredVouchers = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    const filtered = vouchers.filter(
+      (v) =>
+        (!q || v.title.toLowerCase().includes(q) || (v.subtitle || "").toLowerCase().includes(q)) &&
+        (!selectedCategory || v.category === selectedCategory),
+    );
+    return applyVoucherOrder(filtered, voucherOrder);
+  }, [vouchers, searchQuery, selectedCategory, voucherOrder]);
+
+  const featured = useMemo(() => filteredVouchers.filter((v) => v.is_popular), [filteredVouchers]);
+
+  // Vouchers in the selected city first, then the rest of the country.
+  const rows = useMemo<Row[]>(() => {
+    const target = userCity?.trim().toLowerCase();
+    const inCity = target ? filteredVouchers.filter((v) => (v.city || "").trim().toLowerCase() === target) : [];
+    const toRow = (v: Voucher): Row => ({ key: v.id, type: "voucher", voucher: v });
+    if (!inCity.length) return filteredVouchers.map(toRow);
+    const others = filteredVouchers.filter((v) => !inCity.includes(v));
+    return [
+      { key: "in-city", type: "label", label: `Available In ${userCity}` },
+      ...inCity.map(toRow),
+      ...(others.length ? [{ key: "others", type: "label", label: "Other Vouchers" } as Row] : []),
+      ...others.map(toRow),
+    ];
+  }, [filteredVouchers, userCity]);
+
+  const openDetail = useCallback((id: string) => navigation.navigate("VoucherDetail", { id }), [navigation]);
+  const featuredWidth = Math.min(272, contentWidth * 0.74);
+
+  const header = (
+    <View style={styles.headerBlock}>
+      <View style={styles.topRow}>
+        <Tap style={styles.location} onPress={() => setShowLocationPicker(true)} accessibilityLabel="Choose city">
+          <MapPin size={18} color={colors.destructive} />
+          <Text style={[styles.city, { color: colors.foreground }]} numberOfLines={1}>
+            {locationLoading ? "Detecting..." : userCity ?? (permissionDenied ? "Set location" : "Select City")}
+          </Text>
+          <ChevronDown size={16} color={colors.foreground} />
+        </Tap>
+        <ActionButton
+          label="My Vouchers"
+          variant="soft"
+          icon={<Ticket size={16} color={colors.primary} />}
+          onPress={() => navigation.navigate("MyVouchers")}
+        />
+      </View>
+
+      <View style={styles.searchRow}>
+        <View style={{ flex: 1 }}>
+          <SearchBar value={searchQuery} onChangeText={setSearchQuery} placeholder="Search vouchers, merchants..." />
+        </View>
+        <IconButton icon={Filter} label="Filter" color={colors.mutedForeground} onPress={() => {}} />
+      </View>
+
+      <ChipRow>
+        <Chip label="All" active={!selectedCategory} onPress={() => setSelectedCategory(null)} />
+        {voucherCategories.map((cat) => (
+          <Chip
+            key={cat.id}
+            label={`${cat.icon} ${cat.name}`}
+            active={selectedCategory === cat.id}
+            onPress={() => setSelectedCategory(selectedCategory === cat.id ? null : cat.id)}
+          />
+        ))}
+      </ChipRow>
+
+      {featured.length > 0 && (
+        <View>
+          <SectionTitle title="Featured Vouchers" />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+            {featured.map((v) => (
+              <Tap
+                key={v.id}
+                style={[surface(colors), { width: featuredWidth, overflow: "hidden" }]}
+                onPress={() => openDetail(v.id)}
+                accessibilityLabel={v.title}
+              >
+                <View style={styles.featuredImage}>
+                  <VoucherImage voucher={v} emojiSize={56} />
+                </View>
+                <View style={{ padding: 12, gap: 4 }}>
+                  <DiscountTag label={v.discount_label} />
+                  <Text style={[styles.voucherTitle, { color: colors.foreground }]} numberOfLines={1}>{v.title}</Text>
+                  <View style={styles.priceRow}>
+                    <Text style={[styles.price, { color: colors.primary }]}>₹{formatINR(v.original_price)}</Text>
+                    <View style={styles.meta}>
+                      <Users size={12} color={colors.mutedForeground} />
+                      <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{v.claimed_count || 0} bought</Text>
+                    </View>
+                  </View>
+                  <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{getExpiryLabel(v.expires_at)}</Text>
+                </View>
+              </Tap>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {filteredVouchers.length > 0 && <SectionTitle title="Trending Deals 🔥" />}
+    </View>
   );
 
-  const featuredVouchers = filteredVouchers.filter((v) => v.is_popular);
-
-  // Split into vouchers near the selected city and others (rest of country).
-  const { nearbyVouchers, otherVouchers } = useMemo(() => {
-    if (!userCity) return { nearbyVouchers: [] as typeof filteredVouchers, otherVouchers: filteredVouchers };
-    const target = userCity.trim().toLowerCase();
-    const nearby: typeof filteredVouchers = [];
-    const others: typeof filteredVouchers = [];
-    for (const v of filteredVouchers) {
-      const vc = ((v as any).city || "").toString().trim().toLowerCase();
-      if (vc && vc === target) nearby.push(v);
-      else others.push(v);
-    }
-    return { nearbyVouchers: nearby, otherVouchers: others };
-  }, [filteredVouchers, userCity]);
-  const hasNearbyVouchers = nearbyVouchers.length > 0;
-
-  const [selectedVoucher, setSelectedVoucher] = useState<(typeof filteredVouchers)[0] | null>(null);
+  const renderRow = useCallback(
+    ({ item }: { item: Row }) =>
+      item.type === "label" ? (
+        <Text style={[styles.groupLabel, { color: colors.mutedForeground }]}>{item.label}</Text>
+      ) : (
+        <VoucherRow voucher={item.voucher} onPress={setSelectedVoucher} />
+      ),
+    [colors],
+  );
 
   return (
-    <View className="flex-1 bg-background">
-      <Pressable
-        onPress={() => setShowLocationPicker(true)}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          paddingHorizontal: 16,
-          paddingTop: 12,
-          paddingBottom: 10,
-          backgroundColor: colors.card,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          gap: 10,
-        }}
-      >
-        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "#ef444415", alignItems: "center", justifyContent: "center" }}>
-          <MapPin size={18} color="#ef4444" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontWeight: "500", marginBottom: 1 }}>
-            {isManual ? "Selected city" : "Your location"}
-          </Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-            <Text style={{ fontSize: 17, fontWeight: "800", color: permissionDenied && !userCity ? colors.mutedForeground : colors.foreground, flexShrink: 1 }} numberOfLines={1}>
-              {locationLoading ? "Detecting..." : (userCity ?? (permissionDenied ? "Tap to set location" : "Select City"))}
-            </Text>
-            <ChevronDown size={16} color={colors.foreground} />
-          </View>
-        </View>
-        {userState && !locationLoading ? (
-          <View style={{ backgroundColor: colors.muted, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, maxWidth: 100 }}>
-            <Text style={{ fontSize: 10, color: colors.mutedForeground, fontWeight: "600" }} numberOfLines={1}>{userState}</Text>
-          </View>
-        ) : null}
-        <Button size="sm" variant="outline" className="gap-1" onPress={() => navigation.navigate("MyVouchers")}>
-          <Ticket size={14} color={iconColor} />
-          <Text style={{ fontSize: 12, fontWeight: "600", color: colors.foreground }}>My Vouchers</Text>
-        </Button>
-      </Pressable>
-      <LocationPickerModal visible={showLocationPicker} onClose={() => setShowLocationPicker(false)} />
-
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 16 }} refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={["#2463eb"]} tintColor="#2463eb" />
-        }>
-        <View className="px-4 py-4 gap-5">
-          <View className="relative">
-            <View className="absolute left-3 top-1/2 -translate-y-1/2">
-              <Search size={16} color="#6a7181" />
-            </View>
-            <Input
-              placeholder="Search vouchers, merchants..."
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              className="pl-10 pr-10 bg-card"
-            />
-            <Pressable className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 items-center justify-center rounded-full">
-              <Filter size={16} color="#6a7181" />
-            </Pressable>
-          </View>
-
-          <View>
-            <View className="flex-row items-center justify-between mb-3">
-              <Text className="text-lg font-semibold text-foreground">
-                Browse Categories
-              </Text>
-            </View>
-            <View className="flex-row flex-wrap gap-3">
-              {voucherCategories.map((cat) => (
-                <Pressable
-                  key={cat.id}
-                  onPress={() =>
-                    setSelectedCategory(selectedCategory === cat.id ? null : cat.id)
-                  }
-                  className={cn(
-                    "w-[22%] items-center gap-1.5 rounded-xl bg-card p-3 shadow-sm",
-                    selectedCategory === cat.id && "ring-2 ring-primary"
-                  )}
-                >
-                  <Text className="text-2xl">{cat.icon}</Text>
-                  <Text className="text-xs font-medium text-foreground">
-                    {cat.name}
-                  </Text>
-                </Pressable>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <FlatList
+        ref={listRef}
+        data={rows}
+        keyExtractor={(row) => row.key}
+        renderItem={renderRow}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          isLoading ? (
+            <View style={{ gap: 12 }}>
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} style={{ height: 104, borderRadius: 16 }} />
               ))}
             </View>
-          </View>
+          ) : (
+            <EmptyState emoji="📭" title="No vouchers found" message="Try another category or search." />
+          )
+        }
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={6}
+        windowSize={7}
+        contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} tintColor={colors.primary} />
+        }
+      />
 
-          {featuredVouchers.length > 0 && (
-            <View>
-              <Text className="mb-3 text-lg font-semibold text-foreground">
-                Featured Vouchers
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View className="flex-row gap-3">
-                  {featuredVouchers.map((v) => (
-                    <Pressable
-                      key={v.id}
-                      className="w-64 overflow-hidden rounded-xl bg-card shadow-sm"
-                      onPress={() => navigation.navigate("VoucherDetail", { id: v.id })}
-                    >
-                      <View className="relative h-36 items-center justify-center bg-white">
-                        {/* show logo (image_url) on the card; banner shows in the preview modal */}
-                        {(v as any).image_url ? (
-                          <Image source={{ uri: (v as any).image_url }} style={{ position: "absolute", width: "100%", height: "100%" }} resizeMode="contain" />
-                        ) : (v as any).banner_url ? (
-                          <Image source={{ uri: (v as any).banner_url }} style={{ position: "absolute", width: "100%", height: "100%" }} resizeMode="contain" />
-                        ) : (
-                          <Text className="text-6xl">{emojiImages[v.category] || "🎁"}</Text>
-                        )}
-                        {v.discount_label && (
-                          <Badge className="absolute left-2 top-2 bg-primary text-primary-foreground border-none text-xs">
-                            <Text className="text-[11px] font-semibold text-primary-foreground" numberOfLines={1}>
-                              {v.discount_label} with code
-                            </Text>
-                          </Badge>
-                        )}
-                        <View className="absolute bottom-2 left-2 flex-row items-center gap-1 rounded-full bg-background/80 px-2 py-0.5">
-                          <Clock size={12} color={iconColor} />
-                          <Text className="text-[10px] font-medium text-foreground">
-                            {getExpiryLabel(v.expires_at)}
-                          </Text>
-                        </View>
-                      </View>
-                      <View className="p-3">
-                        <Text className="text-sm font-semibold text-foreground">
-                          {v.title}
-                        </Text>
-                        <Text className="text-xs text-muted-foreground">
-                          {v.subtitle}
-                        </Text>
-                        <View className="mt-1.5 flex-row items-center justify-between">
-                          <View className="flex-row items-center gap-2">
-                            <Text className="text-sm font-bold text-primary">
-                              ₹{formatINR(v.original_price)}
-                            </Text>
-                          </View>
-                          <View className="flex-row items-center gap-1">
-                            <Users size={12} color="#6a7181" />
-                            <Text className="text-[10px] text-muted-foreground">
-                              {v.claimed_count || 0} bought
-                            </Text>
-                          </View>
-                        </View>
-                      </View>
-                    </Pressable>
-                  ))}
-                </View>
-              </ScrollView>
-            </View>
-          )}
+      <LocationPickerModal visible={showLocationPicker} onClose={() => setShowLocationPicker(false)} />
 
-          <View>
-            <Text className="mb-3 text-lg font-semibold text-foreground">
-              {(isLoading || isFetching)
-                ? "Loading..."
-                : filteredVouchers.length === 0
-                ? "No vouchers found"
-                : "Trending Deals 🔥"}
-            </Text>
-            {(isLoading || isFetching) ? (
-              <View className="gap-3">
-                {[1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-24 w-full rounded-xl" />
-                ))}
-              </View>
-            ) : filteredVouchers.length === 0 ? (
-              <View className="items-center py-16">
-                <Text className="text-5xl mb-3">📭</Text>
-                <Text className="text-sm text-muted-foreground">
-                  No vouchers available yet
-                </Text>
-              </View>
-            ) : (
-              <View className="gap-3">
-                {hasNearbyVouchers && (
-                  <View className="mb-1">
-                    <Text className="text-sm font-semibold text-foreground">
-                      Available In {userCity}
-                    </Text>
-                  </View>
-                )}
-
-                {(hasNearbyVouchers ? nearbyVouchers : filteredVouchers).map((d) => (
-                  <Pressable
-                    key={d.id}
-                    className="relative flex-row gap-3 overflow-hidden rounded-xl bg-card shadow-sm"
-                    onPress={() => setSelectedVoucher(d)}
-                  >
-                    <View className="h-24 w-24 items-center justify-center bg-white overflow-hidden rounded-l-xl">
-                      {/* show logo (image_url) on the card; banner shows in the preview modal */}
-                      {(d as any).image_url ? (
-                        <Image source={{ uri: (d as any).image_url }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
-                      ) : (d as any).banner_url ? (
-                        <Image source={{ uri: (d as any).banner_url }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
-                      ) : (
-                        <Text className="text-4xl">{emojiImages[d.category] || "🎁"}</Text>
-                      )}
-                    </View>
-                    <View className="flex-1 py-3 pr-4">
-                      <View className="mb-1 flex-row items-center gap-1.5">
-                        {d.discount_label && (
-                          <Badge className="bg-primary/10 text-primary border-none text-[10px]">
-                            <Text className="text-[10px] font-semibold text-primary" numberOfLines={1}>
-                              {d.discount_label} with code
-                            </Text>
-                          </Badge>
-                        )}
-                      </View>
-                      <Text className="text-sm font-semibold text-foreground">
-                        {d.title}
-                      </Text>
-                      <View className="mt-1 flex-row items-center gap-2">
-                        <Text className="text-sm font-bold text-primary">
-                          ₹{formatINR(d.original_price)}
-                        </Text>
-                      </View>
-                    </View>
-                    <View className="absolute bottom-2 right-2 flex-row items-center gap-1">
-                      <Clock size={12} color="#6a7181" />
-                      <Text className="text-[10px] text-muted-foreground">
-                        {getExpiryLabel(d.expires_at)}
-                      </Text>
-                    </View>
-                  </Pressable>
-                ))}
-
-                {hasNearbyVouchers && otherVouchers.length > 0 && (
-                  <>
-                    <View className="mt-2 mb-1">
-                      <Text className="text-sm font-semibold text-muted-foreground">
-                        Other Vouchers
-                      </Text>
-                    </View>
-                    {otherVouchers.map((d) => (
-                      <Pressable
-                        key={`other-${d.id}`}
-                        className="relative flex-row gap-3 overflow-hidden rounded-xl bg-card shadow-sm"
-                        onPress={() => setSelectedVoucher(d)}
-                      >
-                        <View className="h-24 w-24 items-center justify-center bg-white overflow-hidden rounded-l-xl">
-                          {/* show logo (image_url) on the card; banner shows in the preview modal */}
-                          {(d as any).image_url ? (
-                            <Image source={{ uri: (d as any).image_url }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
-                          ) : (d as any).banner_url ? (
-                            <Image source={{ uri: (d as any).banner_url }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
-                          ) : (
-                            <Text className="text-4xl">{emojiImages[d.category] || "🎁"}</Text>
-                          )}
-                        </View>
-                        <View className="flex-1 py-3 pr-4">
-                          <View className="mb-1 flex-row items-center gap-1.5">
-                            {d.discount_label && (
-                              <Badge className="bg-primary/10 text-primary border-none text-[10px]">
-                                <Text className="text-[10px] font-semibold text-primary" numberOfLines={1}>
-                                  {d.discount_label} with code
-                                </Text>
-                              </Badge>
-                            )}
-                          </View>
-                          <Text className="text-sm font-semibold text-foreground">
-                            {d.title}
-                          </Text>
-                          <View className="mt-1 flex-row items-center gap-2">
-                            <Text className="text-sm font-bold text-primary">
-                              ₹{formatINR(d.original_price)}
-                            </Text>
-                          </View>
-                        </View>
-                        <View className="absolute bottom-2 right-2 flex-row items-center gap-1">
-                          <Clock size={12} color="#6a7181" />
-                          <Text className="text-[10px] text-muted-foreground">
-                            {getExpiryLabel(d.expires_at)}
-                          </Text>
-                        </View>
-                      </Pressable>
-                    ))}
-                  </>
-                )}
-              </View>
-            )}
-          </View>
-        </View>
-      </ScrollView>
-
-      {/* Full-screen banner preview modal */}
-      <Modal
-        visible={!!selectedVoucher}
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setSelectedVoucher(null)}
-      >
+      {/* Full-screen banner preview */}
+      <Modal visible={!!selectedVoucher} animationType="fade" statusBarTranslucent onRequestClose={() => setSelectedVoucher(null)}>
         {selectedVoucher && (
           <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }}>
             <StatusBar barStyle="light-content" backgroundColor="#000" />
-            {/* Image area (top half — flexible) */}
-            <View style={{ flex: 1, backgroundColor: "#000", paddingTop: Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0 }}>
-              {(selectedVoucher as any).banner_url || (selectedVoucher as any).image_url ? (
-                <PinchZoomImage
-                  source={{ uri: (selectedVoucher as any).banner_url || (selectedVoucher as any).image_url }}
-                />
+            <View style={{ flex: 1, paddingTop: Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0 }}>
+              {selectedVoucher.banner_url || selectedVoucher.image_url ? (
+                <PinchZoomImage source={{ uri: (selectedVoucher.banner_url || selectedVoucher.image_url)! }} />
               ) : (
-                <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                <View style={styles.previewFallback}>
                   <Text style={{ fontSize: 96 }}>{emojiImages[selectedVoucher.category] || "🎁"}</Text>
                 </View>
               )}
-
-              {/* Close button top-left */}
-              <Pressable
-                onPress={() => setSelectedVoucher(null)}
-                style={{ position: "absolute", top: 12, left: 16, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 20, width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
-              >
-                <Text style={{ color: "#fff", fontSize: 18, lineHeight: 20 }}>✕</Text>
+              <Pressable onPress={() => setSelectedVoucher(null)} style={styles.close} accessibilityLabel="Close preview">
+                <Text style={{ color: "#fff", fontSize: 18 }}>✕</Text>
               </Pressable>
             </View>
-
-            {/* Bottom info + button (own area, no overlap) */}
-            <View style={{ backgroundColor: "#0b1220", padding: 20, gap: 10, paddingBottom: 28 }}>
-              {selectedVoucher.discount_label && (
-                <View style={{ alignSelf: "flex-start", backgroundColor: "#2463eb", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4 }}>
-                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>{selectedVoucher.discount_label} with code</Text>
-                </View>
-              )}
-              <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }} numberOfLines={2}>
-                {selectedVoucher.title}
-              </Text>
-              {selectedVoucher.subtitle ? (
-                <Text style={{ color: "rgba(255,255,255,0.85)", fontSize: 14 }} numberOfLines={2}>{selectedVoucher.subtitle}</Text>
+            <View style={styles.previewInfo}>
+              {selectedVoucher.discount_label ? (
+                <Text style={[styles.previewDiscount, { backgroundColor: colors.primary }]}>
+                  {selectedVoucher.discount_label} with code
+                </Text>
               ) : null}
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <Text style={{ color: "#fff", fontSize: 22, fontWeight: "700" }}>₹{Number(selectedVoucher.original_price).toLocaleString("en-IN")}</Text>
-              </View>
-              <TouchableOpacity
+              <Text style={styles.previewTitle} numberOfLines={2}>{selectedVoucher.title}</Text>
+              {selectedVoucher.subtitle ? (
+                <Text style={styles.previewSubtitle} numberOfLines={2}>{selectedVoucher.subtitle}</Text>
+              ) : null}
+              <Text style={styles.previewPrice}>₹{Number(selectedVoucher.original_price).toLocaleString("en-IN")}</Text>
+              <Tap
+                style={styles.previewButton}
                 onPress={() => {
                   setSelectedVoucher(null);
-                  navigation.navigate("VoucherDetail", { id: selectedVoucher.id });
+                  openDetail(selectedVoucher.id);
                 }}
-                style={{ backgroundColor: "#fff", borderRadius: 14, paddingVertical: 16, alignItems: "center", marginTop: 4 }}
               >
-                <Text style={{ color: "#2463eb", fontWeight: "700", fontSize: 16 }}>View Details</Text>
-              </TouchableOpacity>
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 16 }}>View Details</Text>
+              </Tap>
             </View>
           </SafeAreaView>
         )}
@@ -449,5 +322,31 @@ const Vouchers = () => {
   );
 };
 
-export default Vouchers;
+const styles = StyleSheet.create({
+  list: { padding: 16, gap: 12 },
+  headerBlock: { gap: 14, marginBottom: 2 },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  location: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5, minHeight: 40 },
+  city: { fontSize: 17, fontWeight: "800", flexShrink: 1 },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  discount: { alignSelf: "flex-start", fontSize: 11, fontWeight: "800", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: "hidden", maxWidth: "100%" },
+  voucher: { flexDirection: "row", overflow: "hidden", padding: 10, gap: 12 },
+  voucherImage: { width: 88, height: 88, borderRadius: 12, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  voucherBody: { flex: 1, justifyContent: "center", gap: 4 },
+  voucherTitle: { fontSize: 15, fontWeight: "700" },
+  priceRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  price: { fontSize: 16, fontWeight: "800" },
+  meta: { flexDirection: "row", alignItems: "center", gap: 4 },
+  featuredImage: { height: 140, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
+  groupLabel: { fontSize: 13, fontWeight: "700", marginTop: 2 },
+  previewFallback: { flex: 1, alignItems: "center", justifyContent: "center" },
+  close: { position: "absolute", top: 12, left: 16, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 20, width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  previewInfo: { backgroundColor: "#0b1220", padding: 20, gap: 8, paddingBottom: 28 },
+  previewDiscount: { alignSelf: "flex-start", color: "#fff", fontWeight: "700", fontSize: 13, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, overflow: "hidden" },
+  previewTitle: { color: "#fff", fontSize: 20, fontWeight: "800" },
+  previewSubtitle: { color: "rgba(255,255,255,0.85)", fontSize: 14 },
+  previewPrice: { color: "#fff", fontSize: 22, fontWeight: "700" },
+  previewButton: { backgroundColor: "#fff", borderRadius: 14, paddingVertical: 14, alignItems: "center", marginTop: 4 },
+});
 
+export default Vouchers;

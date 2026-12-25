@@ -22,7 +22,7 @@ export interface ButtonProps extends PressableProps {
 }
 
 const baseClasses =
-  "flex-row items-center justify-center gap-2 rounded-md";
+  "flex-row items-center justify-center gap-2 rounded-xl";
 
 const variantClasses: Record<ButtonVariant, { container: string; text: string }> = {
   default: {
@@ -163,7 +163,13 @@ const Button = React.forwardRef<React.ElementRef<typeof Pressable>, ButtonProps>
       typeof children === "function" ? children : React.Children.map(children, wrapTextNodes);
 
     return (
-      <Pressable ref={ref} className={classes} disabled={disabled} {...props}>
+      <Pressable
+        ref={ref}
+        className={classes}
+        disabled={disabled}
+        android_ripple={{ color: "#00000014" }}
+        {...props}
+      >
         {renderedChildren}
       </Pressable>
     );

@@ -1,153 +1,206 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  BackHandler,
   FlatList,
   Image,
   Keyboard,
   Modal,
   Pressable,
   RefreshControl,
-  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
-// Use the same eventCategories as EventCreate
-import {
-  Calendar,
-  Filter,
-  MapPin,
-  Plus,
-  Search,
-  Ticket,
-  Users,
-  X,
-} from "lucide-react-native";
-import { Badge } from "../components/ui/badge";
-import { Input } from "../components/ui/input";
+import { useNavigation, useScrollToTop } from "@react-navigation/native";
+import { Calendar, ChevronLeft, ChevronRight, MapPin, Plus, ScanLine, Ticket, Users, X } from "lucide-react-native";
+import { ActionButton, Chip, ChipRow, EmptyState, SearchBar, Segmented, surface, Tap } from "../components/design";
 import { Skeleton } from "../components/ui/skeleton";
 import { useUserRole } from "../hooks/useUserRole";
 import { useMyRegistrations } from "../hooks/useEvents";
 import { useUserLocation } from "../hooks/useUserLocation";
 import { useListEventsQuery, AppEvent } from "../store/api/eventsApi";
+import { useColors } from "../theme/colors";
+import { useResponsive } from "../theme/responsive";
 
 type TabType = "all" | "nearby";
+type PriceType = "all" | "free" | "paid";
 
 const PAGE_SIZE = 20;
 
-const EventCard = ({
-  event,
-  onPress,
-}: {
-  event: AppEvent;
-  onPress: () => void;
-}) => (
-  <Pressable
-    onPress={onPress}
-    className="flex-row gap-3 bg-card rounded-xl overflow-hidden mb-3"
-  >
-    <View style={{ width: 96, height: 112 }} className="bg-primary/10 items-center justify-center overflow-hidden rounded-l-xl">
-      {event.company_logo && typeof event.company_logo === "string" && event.company_logo.startsWith("http") ? (
-        <Image source={{ uri: event.company_logo }} style={{ width: 96, height: 112 }} resizeMode="cover" onError={(e) => console.log("[EventCard] image error", event.id, e.nativeEvent.error)} />
-      ) : (
-        <Image source={require("../../assets/Instantlly_Logo-removebg.png")} style={{ width: 64, height: 64 }} resizeMode="contain" />
-      )}
-    </View>
-    <View className="py-3 pr-4 flex-1">
-      <View className="flex-row items-center gap-1.5 mb-1">
-        {!event.ticket_price || event.ticket_price === 0 ? (
-          <Badge className="bg-success/10 text-success border-none text-[10px]">
-            FREE
-          </Badge>
+const EVENT_CATEGORIES = [
+  "Awards",
+  "Conference",
+  "Networking",
+  "Workshop",
+  "Seminar",
+  "Exhibition",
+  "Concert",
+  "Sports",
+  "Festival",
+  "Other",
+];
+
+const EventRow = memo(function EventRow({ event, onPress }: { event: AppEvent; onPress: (id: AppEvent["id"]) => void }) {
+  const colors = useColors();
+  const free = !event.ticket_price || event.ticket_price === 0;
+  const logo = typeof event.company_logo === "string" && event.company_logo.startsWith("http") ? event.company_logo : null;
+  const venue = event.venue || event.location;
+
+  return (
+    <Tap style={[surface(colors), styles.event]} onPress={() => onPress(event.id)} accessibilityLabel={event.title}>
+      <View style={[styles.thumb, { backgroundColor: `${colors.primary}12` }]}>
+        {logo ? (
+          <Image source={{ uri: logo }} style={styles.thumbImage} resizeMode="cover" />
         ) : (
-          <Badge className="bg-accent/10 text-accent border-none text-[10px] px-2 py-0.5"><Text className="text-accent text-[10px] font-semibold">{"\u20B9" + event.ticket_price}</Text></Badge>
-        )}
-        {event.city && (
-          <Badge className="bg-muted text-muted-foreground border-none text-[10px]">
-            {event.city}
-          </Badge>
+          <Image source={require("../../assets/Instantlly_Logo-removebg.png")} style={styles.thumbFallback} resizeMode="contain" />
         )}
       </View>
-      <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
-        {event.title}
-      </Text>
-      <View className="flex-row items-center gap-1.5 mt-1">
-        <Calendar size={12} color="#6a7181" />
-        <Text className="text-[11px] text-muted-foreground">
-          {new Date(event.date).toLocaleDateString()} {"\u2022"} {event.time}
+      <View style={styles.eventBody}>
+        <Text style={[styles.eventTitle, { color: colors.foreground }]} numberOfLines={2}>
+          {event.title}
         </Text>
-      </View>
-      {(event.venue || event.location) && (
-        <View className="flex-row items-center gap-1.5 mt-0.5">
-          <MapPin size={12} color="#6a7181" />
-          <Text className="text-[11px] text-muted-foreground" numberOfLines={1}>
-            {event.venue || event.location}
+        <View style={styles.meta}>
+          <Calendar size={13} color={colors.mutedForeground} />
+          <Text style={[styles.metaText, { color: colors.mutedForeground }]} numberOfLines={1}>
+            {new Date(event.date).toLocaleDateString()} • {event.time}
           </Text>
         </View>
-      )}
-      <View className="flex-row items-center gap-1 mt-0.5">
-        <Users size={12} color="#6a7181" />
-        <Text className="text-[11px] text-muted-foreground">
-          {event._count?.registrations || event.attendee_count || 0} registered
-        </Text>
+        {venue ? (
+          <View style={styles.meta}>
+            <MapPin size={13} color={colors.mutedForeground} />
+            <Text style={[styles.metaText, { color: colors.mutedForeground }]} numberOfLines={1}>
+              {venue}
+            </Text>
+          </View>
+        ) : null}
+        <View style={styles.badges}>
+          <Text
+            style={[
+              styles.price,
+              free
+                ? { color: colors.success, backgroundColor: `${colors.success}1a` }
+                : { color: colors.primary, backgroundColor: `${colors.primary}14` },
+            ]}
+          >
+            {free ? "FREE" : `₹${event.ticket_price}`}
+          </Text>
+          <View style={styles.meta}>
+            <Users size={13} color={colors.mutedForeground} />
+            <Text style={[styles.metaText, { color: colors.mutedForeground }]}>
+              {event._count?.registrations || event.attendee_count || 0} registered
+            </Text>
+          </View>
+        </View>
       </View>
-    </View>
-  </Pressable>
-);
+    </Tap>
+  );
+});
+
+function CalendarModal({
+  visible,
+  selected,
+  onClose,
+  onSelect,
+}: {
+  visible: boolean;
+  selected: Date | null;
+  onClose: () => void;
+  onSelect: (date: Date | null) => void;
+}) {
+  const colors = useColors();
+  const { width } = useResponsive();
+  const [month, setMonth] = useState(() => new Date());
+
+  useEffect(() => {
+    if (visible) setMonth(selected ?? new Date());
+  }, [visible, selected]);
+
+  const year = month.getFullYear();
+  const m = month.getMonth();
+  const cells: (number | null)[] = [
+    ...Array(new Date(year, m, 1).getDay()).fill(null),
+    ...Array.from({ length: new Date(year, m + 1, 0).getDate() }, (_, i) => i + 1),
+  ];
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.modalBackdrop} onPress={onClose}>
+        <Pressable
+          style={[styles.calendar, { backgroundColor: colors.card, width: Math.min(340, width - 32) }]}
+          onPress={(e) => e.stopPropagation()}
+        >
+          <View style={styles.calendarHeader}>
+            <Tap style={styles.calendarArrow} onPress={() => setMonth(new Date(year, m - 1, 1))} accessibilityLabel="Previous month">
+              <ChevronLeft size={20} color={colors.primary} />
+            </Tap>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground }}>
+              {month.toLocaleString("default", { month: "long", year: "numeric" })}
+            </Text>
+            <Tap style={styles.calendarArrow} onPress={() => setMonth(new Date(year, m + 1, 1))} accessibilityLabel="Next month">
+              <ChevronRight size={20} color={colors.primary} />
+            </Tap>
+          </View>
+          <View style={styles.week}>
+            {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+              <Text key={d} style={[styles.weekday, { color: colors.mutedForeground }]}>{d}</Text>
+            ))}
+          </View>
+          <View style={styles.grid}>
+            {cells.map((day, index) => {
+              const isSelected =
+                day !== null && selected?.getFullYear() === year && selected.getMonth() === m && selected.getDate() === day;
+              return (
+                <Pressable
+                  key={index}
+                  disabled={!day}
+                  onPress={() => onSelect(new Date(year, m, day!))}
+                  style={[styles.day, isSelected && { backgroundColor: colors.primary }]}
+                >
+                  <Text style={{ fontSize: 14, color: isSelected ? colors.primaryForeground : colors.foreground, fontWeight: isSelected ? "700" : "400" }}>
+                    {day ?? ""}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.calendarActions}>
+            <ActionButton label="Clear" variant="outline" style={{ flex: 1 }} onPress={() => onSelect(null)} />
+            <ActionButton label="Done" style={{ flex: 1 }} onPress={onClose} />
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
 
 const Events = () => {
-    // Category filter state
-    const [activeCategory, setActiveCategory] = useState<string | null>(null);
-    const eventCategories = [
-      "Awards",
-      "Conference",
-      "Networking",
-      "Workshop",
-      "Seminar",
-      "Exhibition",
-      "Concert",
-      "Sports",
-      "Festival",
-      "Other",
-    ];
+  const colors = useColors();
+  const { isTablet } = useResponsive();
   const navigation = useNavigation<any>();
+  const listRef = useRef<FlatList<AppEvent>>(null);
+  const searchRef = useRef<TextInput>(null);
+  useScrollToTop(listRef);
+
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
-  const [chipsOpen, setChipsOpen] = useState(false);
-  const searchInputRef = useRef<TextInput | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>("all");
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [calendarMonth, setCalendarMonth] = useState(() => {
-    const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() };
-  });
-  const [priceType, setPriceType] = useState<"all" | "free" | "paid">("all");
+  const [priceType, setPriceType] = useState<PriceType>("all");
   const { isBusiness } = useUserRole();
   const { registrations } = useMyRegistrations();
   const passCount = registrations.length;
   const userLocation = useUserLocation();
 
-  // Grow limit to paginate; reset when search or tab changes
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [refreshing, setRefreshing] = useState(false);
 
   // city from GPS — only used for "nearby" tab
   const nearbyCity = userLocation?.city ?? null;
-  const cityFilter =
-    activeTab === "nearby" && nearbyCity ? nearbyCity : undefined;
-
-  // Close venue chips on Android hardware back
-  useEffect(() => {
-    if (!chipsOpen) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setChipsOpen(false);
-      return true;
-    });
-    return () => sub.remove();
-  }, [chipsOpen]);
+  const cityFilter = activeTab === "nearby" && nearbyCity ? nearbyCity : undefined;
 
   const { data, isLoading, isFetching, refetch } = useListEventsQuery(
     {
@@ -159,26 +212,18 @@ const Events = () => {
       date: selectedDate ? selectedDate.toISOString().split("T")[0] : undefined,
       priceType: priceType === "all" ? undefined : priceType,
     },
-    { refetchOnMountOrArgChange: 30 }
+    { refetchOnMountOrArgChange: 30 },
   );
 
-  // Reset limit when search, tab, category, date, or price type changes
   useEffect(() => {
     setLimit(PAGE_SIZE);
-  }, [searchQuery, activeTab, activeCategory, selectedDate, priceType]);
-
-  // When switching to nearby and city just resolved, reset limit so we refetch
-  useEffect(() => {
-    if (activeTab === "nearby" && nearbyCity) {
-      setLimit(PAGE_SIZE);
-    }
-  }, [nearbyCity, activeTab]);
+  }, [searchQuery, activeTab, activeCategory, selectedDate, priceType, nearbyCity]);
 
   const events: AppEvent[] = data?.data ?? [];
   const hasMore = events.length >= limit && events.length > 0;
 
   // Unique venue suggestions from currently loaded events.
-  const venueSuggestions = (() => {
+  const venueSuggestions = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const e of events) {
@@ -189,747 +234,234 @@ const Events = () => {
       }
     }
     const q = searchQuery.trim().toLowerCase();
-    return q ? out.filter((v) => v.toLowerCase().includes(q)) : out;
-  })();
+    return (q ? out.filter((v) => v.toLowerCase().includes(q)) : out).slice(0, 12);
+  }, [events, searchQuery]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     setLimit(PAGE_SIZE);
-    await refetch();
-    setRefreshing(false);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
   }, [refetch]);
 
   const loadMore = useCallback(() => {
-    if (!isFetching && !isLoading && hasMore) {
-      setLimit((prev) => prev + PAGE_SIZE);
-    }
+    if (!isFetching && !isLoading && hasMore) setLimit((prev) => prev + PAGE_SIZE);
   }, [isFetching, isLoading, hasMore]);
+
+  const openEvent = useCallback((id: AppEvent["id"]) => navigation.navigate("EventDetail", { id }), [navigation]);
 
   const renderItem = useCallback(
     ({ item }: { item: AppEvent }) => (
-      <EventCard
-        event={item}
-        onPress={() => navigation.navigate("EventDetail", { id: item.id })}
-      />
+      <View style={isTablet ? styles.gridItem : undefined}>
+        <EventRow event={item} onPress={openEvent} />
+      </View>
     ),
-    [navigation]
+    [openEvent, isTablet],
   );
 
-  const keyExtractor = useCallback(
-    (item: AppEvent) => String(item.id),
-    []
-  );
-
-  // Category filter bar
-  const CategoryBar = (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={{ marginBottom: 12, marginTop: 2 }}
-      contentContainerStyle={{ paddingHorizontal: 2, gap: 6, alignItems: "center" }}
-    >
-      <Pressable
-        onPress={() => setActiveCategory(null)}
-        style={{
-          paddingHorizontal: 14,
-          paddingVertical: 7,
-          borderRadius: 999,
-          backgroundColor: !activeCategory ? "#2563eb" : "#f1f5f9",
-          borderWidth: 1.5,
-          borderColor: !activeCategory ? "#2563eb" : "#e2e8f0",
-          marginRight: 2,
-        }}
-      >
-        <Text style={{ color: !activeCategory ? "#fff" : "#2563eb", fontWeight: "600", fontSize: 13 }}>All</Text>
-      </Pressable>
-      {eventCategories.map((cat) => (
-        <Pressable
-          key={cat}
-          onPress={() => setActiveCategory(cat)}
-          style={{
-            paddingHorizontal: 14,
-            paddingVertical: 7,
-            borderRadius: 999,
-            backgroundColor: activeCategory === cat ? "#2563eb" : "#f1f5f9",
-            borderWidth: 1.5,
-            borderColor: activeCategory === cat ? "#2563eb" : "#e2e8f0",
-            marginRight: 2,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 4,
-          }}
-        >
-          <Text style={{ color: activeCategory === cat ? "#fff" : "#2563eb", fontWeight: "600", fontSize: 13 }}>{cat}</Text>
-        </Pressable>
-      ))}
-    </ScrollView>
-  );
-
-  const ListHeader = (
-    <View>
-      {/* Tabs */}
-      <View
-        style={{
-          flexDirection: "row",
-          backgroundColor: "#f3f4f6",
-          borderRadius: 12,
-          padding: 4,
-          marginBottom: 16,
-        }}
-      >
-        <Pressable
-          onPress={() => setActiveTab("nearby")}
-          style={{
-            flex: 1,
-            borderRadius: 8,
-            paddingVertical: 8,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 4,
-            backgroundColor: activeTab === "nearby" ? "#ffffff" : "transparent",
-          }}
-        >
-          <MapPin size={13} color={activeTab === "nearby" ? "#2563eb" : "#9aa2b1"} />
-          <Text
-            style={{
-              fontSize: 14,
-              fontWeight: "500",
-              color: activeTab === "nearby" ? "#2563eb" : "#6a7181",
-            }}
-          >
-            Near Me
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setActiveTab("all")}
-          style={{
-            flex: 1,
-            borderRadius: 8,
-            paddingVertical: 8,
-            alignItems: "center",
-            backgroundColor: activeTab === "all" ? "#ffffff" : "transparent",
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 14,
-              fontWeight: "500",
-              color: activeTab === "all" ? "#0f172a" : "#6a7181",
-            }}
-          >
-            All Events
-          </Text>
-        </Pressable>
+  const header = (
+    <View style={styles.headerBlock}>
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.screenTitle, { color: colors.foreground }]}>Events Market</Text>
+          {typeof data?.total === "number" ? (
+            <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>
+              {data.total} {data.total === 1 ? "event" : "events"}
+            </Text>
+          ) : null}
+        </View>
+        <ActionButton
+          label="My Passes"
+          variant="soft"
+          icon={<Ticket size={16} color={colors.primary} />}
+          onPress={() => navigation.navigate("MyPasses")}
+        />
+        {passCount > 0 ? (
+          <View style={[styles.passBadge, { backgroundColor: colors.destructive }]}>
+            <Text style={{ color: "#fff", fontSize: 10, fontWeight: "800" }}>{passCount}</Text>
+          </View>
+        ) : null}
       </View>
 
-      {/* Category filter bar */}
-      {CategoryBar}
+      {isBusiness ? (
+        <View style={styles.businessRow}>
+          <ActionButton
+            label="Create"
+            icon={<Plus size={16} color={colors.primaryForeground} />}
+            style={{ flex: 1 }}
+            onPress={() => navigation.navigate("EventCreate")}
+          />
+          <ActionButton
+            label="Scan QR"
+            variant="outline"
+            icon={<ScanLine size={16} color={colors.primary} />}
+            style={{ flex: 1 }}
+            onPress={() => navigation.navigate("UnifiedScanner")}
+          />
+        </View>
+      ) : null}
 
-      {/* Date & Price Type Filter */}
-      <View style={{ flexDirection: "row", gap: 8, marginBottom: 16, alignItems: "center" }}>
-        {/* Date Picker */}
-        {/* Calendar modal */}
-        <Modal
-          visible={showDatePicker}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowDatePicker(false)}
-        >
-          <Pressable
-            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", alignItems: "center" }}
-            onPress={() => setShowDatePicker(false)}
-          >
-            <Pressable
-              style={{ backgroundColor: "#fff", borderRadius: 16, padding: 20, width: 320 }}
-              onPress={(e) => e.stopPropagation()}
-            >
-              {/* Month navigation */}
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-                <Pressable
-                  onPress={() => setCalendarMonth((m) => {
-                    const d = new Date(m.year, m.month - 1);
-                    return { year: d.getFullYear(), month: d.getMonth() };
-                  })}
-                  style={{ padding: 8 }}
-                >
-                  <Text style={{ fontSize: 18, color: "#2563eb", fontWeight: "700" }}>‹</Text>
-                </Pressable>
-                <Text style={{ fontSize: 15, fontWeight: "700", color: "#0f172a" }}>
-                  {new Date(calendarMonth.year, calendarMonth.month).toLocaleString("default", { month: "long", year: "numeric" })}
-                </Text>
-                <Pressable
-                  onPress={() => setCalendarMonth((m) => {
-                    const d = new Date(m.year, m.month + 1);
-                    return { year: d.getFullYear(), month: d.getMonth() };
-                  })}
-                  style={{ padding: 8 }}
-                >
-                  <Text style={{ fontSize: 18, color: "#2563eb", fontWeight: "700" }}>›</Text>
-                </Pressable>
-              </View>
-
-              {/* Day-of-week headers */}
-              <View style={{ flexDirection: "row", marginBottom: 6 }}>
-                {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
-                  <View key={d} style={{ flex: 1, alignItems: "center" }}>
-                    <Text style={{ fontSize: 11, fontWeight: "600", color: "#94a3b8" }}>{d}</Text>
-                  </View>
-                ))}
-              </View>
-
-              {/* Calendar grid */}
-              {(() => {
-                const year = calendarMonth.year;
-                const month = calendarMonth.month;
-                const firstDay = new Date(year, month, 1).getDay();
-                const daysInMonth = new Date(year, month + 1, 0).getDate();
-                const cells: (number | null)[] = [
-                  ...Array(firstDay).fill(null),
-                  ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-                ];
-                // Pad end to complete last row
-                while (cells.length % 7 !== 0) cells.push(null);
-                const rows: (number | null)[][] = [];
-                for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
-                return rows.map((row, ri) => (
-                  <View key={ri} style={{ flexDirection: "row", marginBottom: 4 }}>
-                    {row.map((day, di) => {
-                      const isSelected =
-                        day !== null &&
-                        selectedDate !== null &&
-                        selectedDate.getFullYear() === year &&
-                        selectedDate.getMonth() === month &&
-                        selectedDate.getDate() === day;
-                      return (
-                        <Pressable
-                          key={di}
-                          onPress={() => {
-                            if (!day) return;
-                            setSelectedDate(new Date(year, month, day));
-                            setShowDatePicker(false);
-                          }}
-                          style={{
-                            flex: 1,
-                            alignItems: "center",
-                            paddingVertical: 7,
-                            borderRadius: 8,
-                            backgroundColor: isSelected ? "#2563eb" : "transparent",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: isSelected ? "700" : "400",
-                              color: day ? (isSelected ? "#fff" : "#0f172a") : "transparent",
-                            }}
-                          >
-                            {day ?? "·"}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                ));
-              })()}
-
-              {/* Clear & Cancel */}
-              <View style={{ flexDirection: "row", marginTop: 12, gap: 8 }}>
-                <Pressable
-                  onPress={() => { setSelectedDate(null); setShowDatePicker(false); }}
-                  style={{ flex: 1, paddingVertical: 10, borderRadius: 8, borderWidth: 1.5, borderColor: "#e2e8f0", alignItems: "center" }}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: "#64748b" }}>Clear</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setShowDatePicker(false)}
-                  style={{ flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: "#2563eb", alignItems: "center" }}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: "#fff" }}>Done</Text>
-                </Pressable>
-              </View>
-            </Pressable>
-          </Pressable>
-        </Modal>
-
-        {/* Date picker trigger button */}
-        <Pressable
-          onPress={() => {
-            if (selectedDate) {
-              setCalendarMonth({ year: selectedDate.getFullYear(), month: selectedDate.getMonth() });
-            } else {
-              const d = new Date();
-              setCalendarMonth({ year: d.getFullYear(), month: d.getMonth() });
-            }
-            setShowDatePicker(true);
-          }}
-          style={{
-            flex: 1,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            borderRadius: 8,
-            borderWidth: 1.5,
-            borderColor: selectedDate ? "#2563eb" : "#e2e8f0",
-            backgroundColor: selectedDate ? "#2563eb15" : "#f1f5f9",
-          }}
-        >
-          <Calendar size={16} color={selectedDate ? "#2563eb" : "#6a7181"} />
-          <Text
-            style={{
-              fontSize: 13,
-              fontWeight: "500",
-              color: selectedDate ? "#2563eb" : "#6a7181",
-              flex: 1,
-            }}
-          >
-            {selectedDate ? selectedDate.toLocaleDateString() : "Pick Date"}
-          </Text>
-          {selectedDate && (
-            <Pressable onPress={(e) => { e.stopPropagation(); setSelectedDate(null); }}>
-              <X size={14} color="#2563eb" />
-            </Pressable>
-          )}
-        </Pressable>
-
-        {/* Price Type Filter */}
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          <Pressable
-            onPress={() => setPriceType(priceType === "free" ? "all" : "free")}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              borderRadius: 8,
-              borderWidth: 1.5,
-              borderColor: priceType === "free" ? "#2563eb" : "#e2e8f0",
-              backgroundColor: priceType === "free" ? "#2563eb" : "#f1f5f9",
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "600",
-                color: priceType === "free" ? "#fff" : "#6a7181",
+      <SearchBar
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        placeholder="Search events or venues..."
+        onFocus={() => setSearchFocused(true)}
+        onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
+      />
+      {searchFocused && venueSuggestions.length > 0 ? (
+        <ChipRow>
+          {venueSuggestions.map((venue) => (
+            <Chip
+              key={venue}
+              label={venue}
+              active={searchQuery.trim().toLowerCase() === venue.toLowerCase()}
+              onPress={() => {
+                setSearchQuery(venue);
+                Keyboard.dismiss();
               }}
-            >
-              Free
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setPriceType(priceType === "paid" ? "all" : "paid")}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              borderRadius: 8,
-              borderWidth: 1.5,
-              borderColor: priceType === "paid" ? "#2563eb" : "#e2e8f0",
-              backgroundColor: priceType === "paid" ? "#2563eb" : "#f1f5f9",
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "600",
-                color: priceType === "paid" ? "#fff" : "#6a7181",
-              }}
-            >
-              Paid
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Location status for Near Me tab */}
-      {activeTab === "nearby" && !nearbyCity && (
-        <View className="flex-row items-center gap-2 bg-accent/10 rounded-lg px-3 py-2 mb-3">
-          <ActivityIndicator size="small" color="#2563eb" />
-          <Text className="text-sm text-muted-foreground">Detecting your location...</Text>
-        </View>
-      )}
-      {activeTab === "nearby" && nearbyCity && (
-        <View className="flex-row items-center gap-2 mb-3">
-          <MapPin size={14} color="#2563eb" />
-          <Text className="text-sm text-primary font-medium">Events in {nearbyCity}</Text>
-        </View>
-      )}
-
-      <Text className="text-lg font-semibold text-foreground mb-3">
-        {activeTab === "nearby" && nearbyCity
-          ? `Events in ${nearbyCity}`
-          : "All Upcoming Events"}
-      </Text>
-
-      {isLoading && (
-        <View className="gap-3">
-          {[1, 2, 3].map((i) => (
-            <View key={i} className="flex-row gap-3 bg-card rounded-xl overflow-hidden mb-3">
-              <Skeleton className="w-24 h-28" />
-              <View className="py-3 pr-3 gap-2 flex-1">
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-3 w-1/2" />
-                <Skeleton className="h-3 w-2/3" />
-              </View>
-            </View>
+            />
           ))}
+        </ChipRow>
+      ) : null}
+
+      <Segmented
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: "all", label: "All Events" },
+          { value: "nearby", label: "Near Me" },
+        ]}
+      />
+
+      <ChipRow>
+        <Chip label="All" active={!activeCategory} onPress={() => setActiveCategory(null)} />
+        {EVENT_CATEGORIES.map((category) => (
+          <Chip
+            key={category}
+            label={category}
+            active={activeCategory === category}
+            onPress={() => setActiveCategory(activeCategory === category ? null : category)}
+          />
+        ))}
+      </ChipRow>
+
+      <ChipRow>
+        <Chip
+          label={selectedDate ? selectedDate.toLocaleDateString() : "Pick date"}
+          active={!!selectedDate}
+          icon={<Calendar size={15} color={selectedDate ? colors.primaryForeground : colors.mutedForeground} />}
+          onPress={() => setShowDatePicker(true)}
+        />
+        {selectedDate ? (
+          <Chip label="Clear date" icon={<X size={14} color={colors.mutedForeground} />} onPress={() => setSelectedDate(null)} />
+        ) : null}
+        <Chip label="Free" active={priceType === "free"} onPress={() => setPriceType(priceType === "free" ? "all" : "free")} />
+        <Chip label="Paid" active={priceType === "paid"} onPress={() => setPriceType(priceType === "paid" ? "all" : "paid")} />
+      </ChipRow>
+
+      {activeTab === "nearby" ? (
+        <View style={styles.meta}>
+          {nearbyCity ? <MapPin size={14} color={colors.primary} /> : <ActivityIndicator size="small" color={colors.primary} />}
+          <Text style={{ color: nearbyCity ? colors.primary : colors.mutedForeground, fontSize: 13, fontWeight: "600" }}>
+            {nearbyCity ? `Events in ${nearbyCity}` : "Detecting your location..."}
+          </Text>
         </View>
-      )}
+      ) : null}
     </View>
   );
 
-  const ListFooter = isFetching && !isLoading ? (
-    <View className="py-4 items-center">
-      <ActivityIndicator color="#2563eb" />
+  const empty = isLoading ? (
+    <View style={{ gap: 12 }}>
+      {[1, 2, 3].map((i) => (
+        <Skeleton key={i} style={{ height: 120, borderRadius: 16 }} />
+      ))}
     </View>
-  ) : null;
-
-  const ListEmpty = !isLoading ? (
-    <View className="items-center justify-center py-16 px-6">
-      <Text className="text-5xl mb-3">
-        {activeTab === "nearby" && !nearbyCity ? "\uD83D\uDCCD" : "\uD83D\uDD0D"}
-      </Text>
-      <Text className="text-sm text-muted-foreground text-center">
-        {activeTab === "nearby" && !nearbyCity
+  ) : (
+    <EmptyState
+      emoji={activeTab === "nearby" && !nearbyCity ? "📍" : "🔍"}
+      title={
+        activeTab === "nearby" && !nearbyCity
           ? "Waiting for location..."
-          : activeTab === "nearby" && nearbyCity
+          : activeTab === "nearby"
           ? `No events found in ${nearbyCity}`
           : searchQuery
           ? `No events match "${searchQuery}"`
-          : "No events found"}
-      </Text>
-      {activeTab === "nearby" && nearbyCity ? (
-        <Pressable
-          onPress={() => setActiveTab("all")}
-          className="mt-4 px-4 py-2 rounded-lg bg-primary/10"
-          accessibilityLabel="Show all events"
-        >
-          <Text className="text-sm font-semibold text-primary">
-            Show all events
-          </Text>
-        </Pressable>
-      ) : null}
-      {searchQuery ? (
-        <Pressable
-          onPress={() => setSearchQuery("")}
-          className="mt-4 px-4 py-2 rounded-lg bg-primary/10"
-          accessibilityLabel="Clear search"
-        >
-          <Text className="text-sm font-semibold text-primary">
-            Clear search
-          </Text>
-        </Pressable>
-      ) : null}
-    </View>
-  ) : null;
+          : "No events found"
+      }
+      actionLabel={activeTab === "nearby" && nearbyCity ? "Show all events" : searchQuery ? "Clear search" : undefined}
+      onAction={activeTab === "nearby" ? () => setActiveTab("all") : () => setSearchQuery("")}
+    />
+  );
 
   return (
-    <View className="flex-1 bg-background">
-      <View className="bg-primary px-4 py-3">
-        <View className="flex-row items-center justify-between mb-2">
-          <View className="flex-row items-center gap-2">
-            <Image source={require("../../assets/Instantlly_Logo-removebg.png")} style={{ width: 20, height: 20 }} resizeMode="contain" />
-            <Text className="text-lg font-bold text-primary-foreground">
-              Events Market
-            </Text>
-          </View>
-          {typeof data?.total === "number" && (
-            <View
-              style={{
-                backgroundColor: "rgba(255,255,255,0.18)",
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderRadius: 999,
-              }}
-            >
-              <Text style={{ color: "#ffffff", fontSize: 12, fontWeight: "600" }}>
-                {data.total} {data.total === 1 ? "event" : "events"}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        <View className="flex-row gap-2">
-          <Pressable
-            onPress={() => navigation.navigate("MyPasses")}
-            className="flex-1"
-          >
-            <View className="relative bg-white rounded-lg p-2.5 flex-row items-center justify-center gap-1.5">
-              <Ticket size={16} color="#2563eb" />
-              <Text className="text-sm font-semibold text-primary">
-                My Passes
-              </Text>
-              {passCount > 0 && (
-                <View className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-destructive items-center justify-center px-1">
-                  <Text className="text-[10px] font-bold text-destructive-foreground">
-                    {passCount}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </Pressable>
-
-          {isBusiness && (
-            <Pressable
-              onPress={() => navigation.navigate("UnifiedScanner")}
-              className="flex-1"
-            >
-              <View className="bg-white rounded-lg p-2.5 flex-row items-center justify-center gap-1.5">
-                <Text className="text-base">{"\uD83D\uDCF7"}</Text>
-                <Text className="text-sm font-semibold text-primary">
-                  Scan QR
-                </Text>
-              </View>
-            </Pressable>
-          )}
-
-          {isBusiness && (
-            <Pressable
-              onPress={() => navigation.navigate("EventCreate")}
-              className="flex-1"
-            >
-              <View className="bg-white rounded-lg p-2.5 flex-row items-center justify-center gap-1.5">
-                <Plus size={16} color="#2563eb" />
-                <Text className="text-sm font-semibold text-primary">
-                  Create
-                </Text>
-              </View>
-            </Pressable>
-          )}
-        </View>
-      </View>
-
-      {/* Sticky search bar (lives above the FlatList so its dropdown can overlay rows) */}
-      <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, backgroundColor: "transparent", zIndex: 100, elevation: 100 }}>
-        <View style={{ position: "relative" }}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: "#ffffff",
-              borderRadius: 999,
-              paddingHorizontal: 14,
-              height: 44,
-              borderWidth: 1,
-              borderColor: searchFocused ? "#2563eb" : "#e5e7eb",
-              shadowColor: "#000",
-              shadowOpacity: searchFocused ? 0.06 : 0,
-              shadowRadius: 6,
-              shadowOffset: { width: 0, height: 2 },
-              elevation: searchFocused ? 2 : 0,
-            }}
-          >
-            <Pressable
-              onPress={() => {
-                searchInputRef.current?.focus();
-              }}
-              hitSlop={8}
-            >
-              <Search size={16} color={searchFocused ? "#2563eb" : "#9aa2b1"} />
-            </Pressable>
-            <Input
-              ref={searchInputRef}
-              placeholder="Search events or venues..."
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setSearchFocused(false)}
-              style={{
-                flex: 1,
-                marginLeft: 8,
-                borderWidth: 0,
-                backgroundColor: "transparent",
-                height: 42,
-                paddingHorizontal: 0,
-                fontSize: 14,
-              }}
-            />
-            {searchQuery.length > 0 ? (
-              <Pressable
-                onPress={() => setSearchQuery("")}
-                hitSlop={8}
-                style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: 11,
-                  backgroundColor: "#e5e7eb",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <X size={12} color="#6a7181" />
-              </Pressable>
-            ) : (
-              <Pressable
-                onPress={() => setChipsOpen((v) => !v)}
-                hitSlop={8}
-              >
-                <Filter size={16} color={chipsOpen ? "#2563eb" : "#9aa2b1"} />
-              </Pressable>
-            )}
-          </View>
-
-          {/* Venue chips — appear when search bar is focused */}
-          {chipsOpen && venueSuggestions.length > 0 && (
-            <View
-              style={{
-                position: "absolute",
-                top: 52,
-                left: 0,
-                right: 0,
-                maxHeight: 360,
-                backgroundColor: "#ffffff",
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: "#e2e8f0",
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                elevation: 14,
-                shadowColor: "#0f172a",
-                shadowOffset: { width: 0, height: 8 },
-                shadowOpacity: 0.12,
-                shadowRadius: 18,
-                zIndex: 200,
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  paddingHorizontal: 4,
-                  marginBottom: 10,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 11,
-                    color: "#64748b",
-                    fontWeight: "700",
-                    letterSpacing: 0.6,
-                  }}
-                >
-                  {searchQuery ? "MATCHING VENUES" : "POPULAR VENUES"}
-                </Text>
-                <View
-                  style={{
-                    backgroundColor: "#e0e7ff",
-                    paddingHorizontal: 8,
-                    paddingVertical: 2,
-                    borderRadius: 10,
-                  }}
-                >
-                  <Text style={{ fontSize: 11, color: "#4338ca", fontWeight: "600" }}>
-                    {venueSuggestions.length}
-                  </Text>
-                </View>
-              </View>
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                nestedScrollEnabled
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    marginHorizontal: -4,
-                    marginVertical: -4,
-                  }}
-                >
-                {venueSuggestions.map((venue) => {
-                  const selected =
-                    searchQuery.trim().toLowerCase() === venue.toLowerCase();
-                  return (
-                    <View
-                      key={venue}
-                      style={{
-                        margin: 4,
-                        borderRadius: 999,
-                        borderWidth: 1.5,
-                        borderColor: selected ? "#2563eb" : "#94a3b8",
-                        backgroundColor: selected ? "#eff6ff" : "#ffffff",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <Pressable
-                        onPress={() => {
-                          if (selected) {
-                            setSearchQuery("");
-                          } else {
-                            setSearchQuery(venue);
-                            setChipsOpen(false);
-                            Keyboard.dismiss();
-                          }
-                        }}
-                        android_ripple={{ color: "#e2e8f0" }}
-                        style={{
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 11.5,
-                            fontWeight: "500",
-                            color: selected ? "#2563eb" : "#334155",
-                          }}
-                          numberOfLines={1}
-                        >
-                          {venue}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-              </ScrollView>
-            </View>
-          )}
-        </View>
-      </View>
-
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <FlatList
+        ref={listRef}
+        key={isTablet ? "grid" : "list"}
+        numColumns={isTablet ? 2 : 1}
+        columnWrapperStyle={isTablet ? { gap: 12 } : undefined}
         data={events}
-        keyExtractor={keyExtractor}
+        keyExtractor={(item) => String(item.id)}
         renderItem={renderItem}
-        ListHeaderComponent={ListHeader}
-        ListFooterComponent={ListFooter}
-        ListEmptyComponent={ListEmpty}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        ListFooterComponent={
+          isFetching && !isLoading ? <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} /> : null
+        }
         onEndReached={loadMore}
         onEndReachedThreshold={0.4}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 }}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={6}
+        windowSize={7}
+        contentContainerStyle={styles.list}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            colors={["#2463eb"]}
-            tintColor="#2463eb"
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} tintColor={colors.primary} />
         }
       />
 
-      {/* Tap-outside backdrop — closes the venue chips */}
-      {chipsOpen && (
-        <Pressable
-          onPress={() => {
-            setChipsOpen(false);
-          }}
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            zIndex: 50,
-            elevation: 50,
-            backgroundColor: "transparent",
-          }}
-        />
-      )}
+      <CalendarModal
+        visible={showDatePicker}
+        selected={selectedDate}
+        onClose={() => setShowDatePicker(false)}
+        onSelect={(date) => {
+          setSelectedDate(date);
+          setShowDatePicker(false);
+        }}
+      />
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  list: { padding: 16, gap: 12 },
+  headerBlock: { gap: 12, marginBottom: 4 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  screenTitle: { fontSize: 22, fontWeight: "800" },
+  passBadge: { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  businessRow: { flexDirection: "row", gap: 8 },
+  gridItem: { flex: 1, maxWidth: "50%" },
+  event: { flexDirection: "row", padding: 10, gap: 12 },
+  thumb: { width: 92, height: 104, borderRadius: 12, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  thumbImage: { width: 92, height: 104 },
+  thumbFallback: { width: 56, height: 56 },
+  eventBody: { flex: 1, gap: 4 },
+  eventTitle: { fontSize: 15, fontWeight: "700", lineHeight: 20 },
+  meta: { flexDirection: "row", alignItems: "center", gap: 5 },
+  metaText: { fontSize: 12, flexShrink: 1 },
+  badges: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2, flexWrap: "wrap" },
+  price: { fontSize: 11, fontWeight: "800", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: "hidden" },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
+  calendar: { borderRadius: 18, padding: 16 },
+  calendarHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  calendarArrow: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  week: { flexDirection: "row", marginBottom: 4 },
+  weekday: { width: `${100 / 7}%`, textAlign: "center", fontSize: 11, fontWeight: "700" },
+  grid: { flexDirection: "row", flexWrap: "wrap" },
+  day: { width: `${100 / 7}%`, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  calendarActions: { flexDirection: "row", gap: 8, marginTop: 12 },
+});
 
 export default Events;

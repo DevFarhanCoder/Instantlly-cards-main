@@ -1,5 +1,6 @@
-import { ReactNode } from "react";
+import { ReactNode, useContext } from "react";
 import { Pressable, Text, View } from "react-native";
+import { NavigationContext } from "@react-navigation/native";
 import { ArrowLeft, ChevronDown } from "lucide-react-native";
 import { useIconColor } from "../../theme/colors";
 
@@ -31,15 +32,19 @@ export const AppHeader = ({
   switchClassName,
 }: AppHeaderProps) => {
   const iconColor = useIconColor();
+  // Screens opened from the menu need a way back even if they didn't pass one.
+  const navigation = useContext(NavigationContext);
+  const back = onBack ?? (navigation?.canGoBack?.() ? () => navigation.goBack() : undefined);
   return (
     <View className={className}>
       <View className="flex-row items-center px-4 py-3">
         <View style={{ width: leftWidth }} className="h-11 justify-center">
-          {onBack ? (
+          {back ? (
             <Pressable
-              onPress={onBack}
+              onPress={back}
               className="h-11 w-11 items-start justify-center"
               hitSlop={8}
+              accessibilityLabel="Go back"
             >
               <ArrowLeft size={20} color={iconColor} />
             </Pressable>

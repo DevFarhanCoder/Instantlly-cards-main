@@ -15,6 +15,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -189,21 +190,13 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     await resolveGPS();
   }, [resolveGPS]);
 
+  const value = useMemo(
+    () => ({ city, state, lat, lng, isManual, isLoading, permissionDenied, setManualCity, resetToGPS, retryPermission }),
+    [city, state, lat, lng, isManual, isLoading, permissionDenied, setManualCity, resetToGPS, retryPermission],
+  );
+
   return (
-    <LocationContext.Provider
-      value={{
-        city,
-        state,
-        lat,
-        lng,
-        isManual,
-        isLoading,
-        permissionDenied,
-        setManualCity,
-        resetToGPS,
-        retryPermission,
-      }}
-    >
+    <LocationContext.Provider value={value}>
       {children}
     </LocationContext.Provider>
   );

@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
+  ArrowLeft,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -188,6 +189,9 @@ const MyPasses = () => {
   return (
     <View className="flex-1 bg-background">
       <View className="bg-primary px-4 py-4 flex-row items-center justify-between">
+        <Pressable onPress={() => navigation.goBack()} hitSlop={10} accessibilityLabel="Go back" className="mr-3">
+          <ArrowLeft size={22} color={colors.primaryForeground} />
+        </Pressable>
         <View className="flex-1">
           <Text className="text-lg font-bold text-primary-foreground">
             My Passes

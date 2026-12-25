@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useDispatch } from "react-redux";
 import { toast } from "../lib/toast";
 import { baseApi } from "../store/api/baseApi";
@@ -185,9 +186,10 @@ export function useVouchers(opts?: { nearMe?: boolean; limit?: number }) {
     { page: 1, limit, city: nearMe && city ? city : undefined },
     { refetchOnMountOrArgChange: 30 }
   );
+  const data = useMemo(() => (result.data?.data || []).map(mapVoucher) as Voucher[], [result.data]);
   return {
     ...result,
-    data: (result.data?.data || []).map(mapVoucher) as Voucher[],
+    data,
   };
 }
 

@@ -1,44 +1,17 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import * as Clipboard from "expo-clipboard";
-import * as SecureStore from "expo-secure-store";
-import {
-  Image,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Switch,
-  Text,
-  View,
-  Linking,
-} from "react-native";
+import { FlatList, Image, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { useNavigation, useRoute, useScrollToTop } from "@react-navigation/native";
+import { Calendar, Edit, Eye, Megaphone, MoreVertical, Phone, Plus, Share2, Tag, Trash2 } from "lucide-react-native";
+import QRCode from "react-native-qrcode-svg";
 import { generateAndShareCardImage } from "../utils/cardImageGenerator";
 import ContactPickerModal from "../components/ContactPickerModal";
 import { ContactVoucherAdminModal } from "../components/ContactVoucherAdminModal";
 import { isVoucherAdmin } from "../lib/voucherAdmin";
-import {
-  buildReferralPlayStoreLink,
-  buildWhatsAppMessage,
-  type ShareCardData,
-} from "../components/ShareCardModal";
-import { useNavigation, useRoute } from "@react-navigation/native";
-import {
-  Calendar,
-  Edit,
-  Eye,
-  Megaphone,
-  MoreVertical,
-  Plus,
-  QrCode,
-  Share2,
-  Tag,
-  Trash2,
-  Lock,
-  Phone,
-} from "lucide-react-native";
-import QRCode from "react-native-qrcode-svg";
+import { buildReferralPlayStoreLink, buildWhatsAppMessage, type ShareCardData } from "../components/ShareCardModal";
+import { ActionButton, Avatar, EmptyState, SectionTitle, surface, Tap } from "../components/design";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
-import { BusinessCardItem } from "../components/ui/BusinessCardItem";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,20 +24,18 @@ import { useAuth } from "../hooks/useAuth";
 import { useUserRole } from "../hooks/useUserRole";
 import { useBusinessCards, type BusinessCardRow } from "../hooks/useBusinessCards";
 import { useDirectoryCards } from "../hooks/useDirectoryCards";
-import { useAppDispatch } from "../store";
-import { setActiveRole } from "../store/authSlice";
-import { useDeletePromotionMutation, useGetMyPromotionsQuery, useUpdatePromotionMutation } from "../store/api/promotionsApi";
+import { useGetMyPromotionsQuery } from "../store/api/promotionsApi";
 import BusinessOnboarding from "../components/business/BusinessOnboarding";
 import { toast } from "../lib/toast";
-import { getTierLabel, getTierColor, type Tier } from "../utils/tierFeatures";
-import { useJoinGroupMutation, useCreateGroupMutation } from "../store/api/chatApi";
+import { getTierColor, getTierLabel, type Tier } from "../utils/tierFeatures";
 import GroupSharingFAB from "../components/group-sharing/GroupSharingFAB";
 import GroupSharingModal, { type GSModalMode } from "../components/group-sharing/GroupSharingModal";
 import GroupConnectionScreen from "../components/group-sharing/GroupConnectionScreen";
 import GroupSharingSessionScreen from "../components/group-sharing/GroupSharingSessionScreen";
 import type { GroupSession } from "../services/groupSharingService";
 import { useGetReferralStatsQuery } from "../store/api/referralApi";
-import { useIconColor } from "../theme/colors";
+import { useColors } from "../theme/colors";
+import { useResponsive } from "../theme/responsive";
 
 function fallbackCode(userId: number | string | undefined): string {
   if (!userId) return "------";
@@ -80,70 +51,57 @@ function fallbackCode(userId: number | string | undefined): string {
   return code;
 }
 
+const toList = (value: any): string[] => (Array.isArray(value) ? value : value ? [value] : []);
+
 const MyCards = () => {
-  const iconColor = useIconColor();
+  const colors = useColors();
+  const { isTablet } = useResponsive();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const plan = route.params?.plan;
   const { user } = useAuth();
   const { isBusiness } = useUserRole();
   const canCreateVoucher = isVoucherAdmin(user);
-  const [voucherAdminGate, setVoucherAdminGate] = useState<{ open: boolean; businessName?: string }>({ open: false });
-  const handleCreateVoucherFor = (promo: any) => {
-    if (canCreateVoucher) {
-      navigation.navigate("VoucherCreate", { promotionId: promo?.id });
-    } else {
-      setVoucherAdminGate({ open: true, businessName: promo?.business_name });
-    }
-  };
-  const dispatch = useAppDispatch();
-  const { cards, isLoading, deleteCard, refetch: refetchCards } = useBusinessCards() as any;
-  const { data: directoryCards = [], isLoading: isFetchingNetwork, refetch: refetchDirectory } = useDirectoryCards();
-  const { data: myPromotions = [], refetch: refetchPromotions } = useGetMyPromotionsQuery(undefined, { skip: !user });
-  const visiblePromotions = [...(myPromotions as any[])].sort((a: any, b: any) => {
-    const aCancelled = a?.status === 'cancelled' ? 0 : 1;
-    const bCancelled = b?.status === 'cancelled' ? 0 : 1;
-    if (aCancelled !== bCancelled) return aCancelled - bCancelled;
-    const aTime = new Date(a?.updated_at || a?.created_at || 0).getTime();
-    const bTime = new Date(b?.updated_at || b?.created_at || 0).getTime();
-    return bTime - aTime;
-  });
-  const { data: referralStats } = useGetReferralStatsQuery(undefined, { skip: !user });
-  const [updatePromotion] = useUpdatePromotionMutation();
-  const [deletePromotion] = useDeletePromotionMutation();
-  const [promotionToDelete, setPromotionToDelete] = useState<any | null>(null);
-  const [promotionToPermanentDelete, setPromotionToPermanentDelete] = useState<any | null>(null);
-  const [isDeletingPromotion, setIsDeletingPromotion] = useState(false);
+  const listRef = useRef<FlatList>(null);
+  useScrollToTop(listRef);
 
-  // Build a map from business_card_id → promotion info
-  const promoByCardId = (myPromotions as any[]).reduce((acc: Record<number, any>, p: any) => {
-    if (p.business_card_id) acc[p.business_card_id] = p;
-    return acc;
-  }, {} as Record<number, any>);
+  const { cards, isLoading, deleteCard, refetch: refetchCards } = useBusinessCards() as any;
+  // Guests see a preview of sample cards; signed-in users only see their own.
+  const { data: sampleCards = [] } = useDirectoryCards(user ? { skip: true } : undefined);
+  const { data: myPromotions = [], refetch: refetchPromotions } = useGetMyPromotionsQuery(undefined, { skip: !user });
+  const { data: referralStats } = useGetReferralStatsQuery(undefined, { skip: !user });
+
+  const promoByCardId = useMemo(
+    () =>
+      (myPromotions as any[]).reduce((acc: Record<number, any>, p: any) => {
+        if (p.business_card_id) acc[p.business_card_id] = p;
+        return acc;
+      }, {}),
+    [myPromotions],
+  );
 
   const [refreshing, setRefreshing] = useState(false);
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    try { await Promise.all([refetchCards?.(), refetchDirectory(), refetchPromotions()]); } finally { setRefreshing(false); }
-  }, [refetchCards, refetchDirectory, refetchPromotions]);
-  const networkCards = directoryCards;
-  const demoCards = directoryCards;
+    try {
+      await Promise.all([refetchCards?.(), user ? refetchPromotions() : null]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refetchCards, refetchPromotions, user]);
+
   const [shareCard, setShareCard] = useState<BusinessCardRow | null>(null);
   const [contactPickerCard, setContactPickerCard] = useState<BusinessCardRow | null>(null);
+  const [cardToDelete, setCardToDelete] = useState<any | null>(null);
+  const [voucherAdminGate, setVoucherAdminGate] = useState<{ open: boolean; businessName?: string }>({ open: false });
   const cardViewRef = useRef<View>(null);
 
-  // ── Group Sharing state ────────────────────────────────────────────────────
-  const [gsModalMode, setGsModalMode] = useState<GSModalMode>('create');
+  const [gsModalMode, setGsModalMode] = useState<GSModalMode>("create");
   const [showGSModal, setShowGSModal] = useState(false);
   const [gsSession, setGsSession] = useState<GroupSession | null>(null);
   const [showConnection, setShowConnection] = useState(false);
   const [showSession, setShowSession] = useState(false);
 
-  // Keep legacy mutations to avoid breaking the old API layer (not used in new flow)
-  const [joinGroupMutation] = useJoinGroupMutation();
-  const [createGroupMutation] = useCreateGroupMutation();
-
-  // ── Group sharing handlers ─────────────────────────────────────────────────
   const handleOpenConnection = useCallback((session: GroupSession) => {
     setGsSession(session);
     setShowGSModal(false);
@@ -156,10 +114,22 @@ const MyCards = () => {
     setShowSession(true);
   }, []);
 
+  const createCard = () => navigation.navigate("CardCreate", plan ? { plan, skipPreview: true } : { skipPreview: true });
+
+  const createVoucherFor = (promo: any) => {
+    if (canCreateVoucher) navigation.navigate("VoucherCreate", { promotionId: promo?.id });
+    else setVoucherAdminGate({ open: true, businessName: promo?.business_name });
+  };
+
+  const confirmDeleteCard = async () => {
+    const card = cardToDelete;
+    setCardToDelete(null);
+    if (card) await deleteCard.mutateAsync(card.id);
+  };
+
   const handleCopyLink = async () => {
     if (!shareCard) return;
-    const shareUrl = `instantllycards://card/card-${shareCard.id}`;
-    await Clipboard.setStringAsync(shareUrl);
+    await Clipboard.setStringAsync(`instantllycards://card/card-${shareCard.id}`);
     toast.success("Link copied!");
     setShareCard(null);
   };
@@ -205,11 +175,8 @@ const MyCards = () => {
         const message = buildWhatsAppMessage(cardData, referralPlayStoreLink);
         const whatsappUrl = `whatsapp://send?text=${encodeURIComponent(message)}`;
         const canOpen = await Linking.canOpenURL(whatsappUrl);
-        if (canOpen) {
-          await Linking.openURL(whatsappUrl);
-        } else {
-          await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(message)}`);
-        }
+        if (canOpen) await Linking.openURL(whatsappUrl);
+        else await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(message)}`);
       }
     } catch {
       toast.error("Unable to share card");
@@ -218,728 +185,244 @@ const MyCards = () => {
     setShareCard(null);
   };
 
-  const handleConfirmPromotionDelete = useCallback(async () => {
-    if (!promotionToDelete) return;
-    try {
-      console.log('[MyCards][DeletePromotion] confirm-start', {
-        promotionId: promotionToDelete.id,
-        businessName: promotionToDelete.business_name,
-        currentStatus: promotionToDelete.status,
-      });
-      setIsDeletingPromotion(true);
-      const result = await updatePromotion({ id: promotionToDelete.id, data: { status: 'cancelled' } }).unwrap();
-      console.log('[MyCards][DeletePromotion] api-success', {
-        promotionId: promotionToDelete.id,
-        returnedStatus: result?.status,
-      });
-      toast.success("Promotion deleted successfully");
-      setPromotionToDelete(null);
-      refetchPromotions();
-    } catch (e: any) {
-      console.error('[MyCards][DeletePromotion] api-failed', {
-        promotionId: promotionToDelete?.id,
-        error: e,
-        data: e?.data,
-        message: e?.message,
-        status: e?.status,
-      });
-      toast.error(e?.data?.error || "Failed to delete promotion");
-    } finally {
-      setIsDeletingPromotion(false);
-      console.log('[MyCards][DeletePromotion] confirm-end');
-    }
-  }, [promotionToDelete, refetchPromotions, updatePromotion]);
+  const renderCard = ({ item: card }: { item: any }) => {
+    const promo = promoByCardId[card.id];
+    const tier = (promo?.tier || "free") as Tier;
+    const premium = tier !== "free" && promo?.status === "active";
+    const services = toList(card.services);
+    const categories = toList(card.category).join(" • ");
+    const statusColor =
+      promo?.status === "active" ? colors.success : promo?.status === "pending_payment" ? colors.warning : colors.mutedForeground;
 
-  const handleUndoPromotionCancel = useCallback(async (promo: any) => {
-    try {
-      console.log('[MyCards][UndoCancelPromotion] start', {
-        promotionId: promo.id,
-        businessName: promo.business_name,
-        currentStatus: promo.status,
-      });
-      await updatePromotion({ id: promo.id, data: { status: 'active' } }).unwrap();
-      toast.success('Promotion restored');
-      refetchPromotions();
-    } catch (e: any) {
-      console.error('[MyCards][UndoCancelPromotion] failed', {
-        promotionId: promo?.id,
-        error: e,
-        data: e?.data,
-        message: e?.message,
-      });
-      toast.error(e?.data?.error || 'Failed to undo cancel');
-    }
-  }, [refetchPromotions, updatePromotion]);
+    return (
+      <View style={[surface(colors), styles.card, isTablet && styles.gridCard]}>
+        <View style={styles.cardTop}>
+          <Tap
+            style={styles.identity}
+            onPress={() => navigation.navigate("PublicCard", { id: `card-${card.id}` })}
+            accessibilityLabel={`View ${card.full_name}`}
+          >
+            <Avatar uri={card.logo_url} fallback={(card.full_name || "?").charAt(0).toUpperCase()} size={56} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
+                {card.full_name}
+              </Text>
+              {card.job_title ? (
+                <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>
+                  {card.job_title}
+                </Text>
+              ) : null}
+              {card.company_name || categories ? (
+                <Text style={{ color: colors.mutedForeground, fontSize: 12 }} numberOfLines={1}>
+                  {[card.company_name, categories].filter(Boolean).join(" · ")}
+                </Text>
+              ) : null}
+            </View>
+          </Tap>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Pressable style={styles.more} hitSlop={8} accessibilityLabel="More options">
+                <MoreVertical size={20} color={colors.mutedForeground} />
+              </Pressable>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {isBusiness && (
+                <DropdownMenuItem onPress={() => navigation.navigate("AdCreate", { cardId: card.id })}>
+                  <Megaphone size={16} color={colors.foreground} /> Run Ad
+                </DropdownMenuItem>
+              )}
+              {isBusiness && (
+                <DropdownMenuItem onPress={() => navigation.navigate("EventCreate", { cardId: card.id })}>
+                  <Calendar size={16} color={colors.foreground} /> List Event
+                </DropdownMenuItem>
+              )}
+              {isBusiness && (
+                <DropdownMenuItem onPress={() => createVoucherFor(promo)}>
+                  <Tag size={16} color={colors.foreground} /> Create Voucher
+                </DropdownMenuItem>
+              )}
+              {isBusiness && <DropdownMenuSeparator />}
+              <DropdownMenuItem className="text-destructive" onPress={() => setCardToDelete(card)}>
+                <Trash2 size={16} color={colors.destructive} /> Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </View>
 
-  const handleConfirmPermanentPromotionDelete = useCallback(async () => {
-    if (!promotionToPermanentDelete) return;
-    try {
-      setIsDeletingPromotion(true);
-      console.log('[MyCards][PermanentDeletePromotion] confirm-start', {
-        promotionId: promotionToPermanentDelete.id,
-        businessName: promotionToPermanentDelete.business_name,
-      });
-      await deletePromotion(promotionToPermanentDelete.id).unwrap();
-      toast.success('Promotion deleted permanently');
-      setPromotionToPermanentDelete(null);
-      refetchPromotions();
-    } catch (e: any) {
-      console.error('[MyCards][PermanentDeletePromotion] failed', {
-        promotionId: promotionToPermanentDelete?.id,
-        error: e,
-        data: e?.data,
-        message: e?.message,
-      });
-      toast.error(e?.data?.error || 'Failed to delete permanently');
-    } finally {
-      setIsDeletingPromotion(false);
-      console.log('[MyCards][PermanentDeletePromotion] confirm-end');
-    }
-  }, [deletePromotion, promotionToPermanentDelete, refetchPromotions]);
+        {promo ? (
+          <View style={styles.chips}>
+            <Text style={[styles.pill, { color: statusColor, backgroundColor: `${statusColor}1f` }]}>
+              {promo.status === "active" ? "Active" : promo.status === "pending_payment" ? "Pending payment" : promo.status}
+            </Text>
+            <Text style={[styles.pill, { color: colors.primary, backgroundColor: `${colors.primary}14` }]}>
+              {premium ? `⭐ ${promo.plan_name || "Premium"}` : "Free plan"}
+            </Text>
+            {tier !== "free" ? (
+              <Text style={[styles.pill, { color: getTierColor(tier), backgroundColor: `${getTierColor(tier)}20` }]}>
+                {getTierLabel(tier)}
+              </Text>
+            ) : null}
+            {promo.expiry_date ? (
+              <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
+                Expires {new Date(promo.expiry_date).toLocaleDateString()}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {card.location ? (
+          <Text style={[styles.line, { color: colors.mutedForeground }]} numberOfLines={1}>
+            📍 {card.location}
+          </Text>
+        ) : null}
+        {card.offer ? (
+          <View style={[styles.offer, { backgroundColor: `${colors.accent}40` }]}>
+            <Text style={{ color: colors.accentForeground, fontSize: 12, fontWeight: "600" }} numberOfLines={2}>
+              🎁 {card.offer}
+            </Text>
+          </View>
+        ) : null}
+        {services.length > 0 ? (
+          <View style={styles.chips}>
+            {services.slice(0, 4).map((service) => (
+              <Text key={service} style={[styles.tag, { color: colors.mutedForeground, backgroundColor: colors.muted }]} numberOfLines={1}>
+                {service}
+              </Text>
+            ))}
+            {services.length > 4 ? (
+              <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>+{services.length - 4}</Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {promo?.status === "pending_payment" ? (
+          <ActionButton
+            label="Complete payment"
+            style={{ marginTop: 12, backgroundColor: colors.warning }}
+            onPress={() => navigation.navigate("PremiumPlanSelection", { promotionId: promo.id, businessCardId: card.id })}
+          />
+        ) : null}
+
+        <View style={styles.actions}>
+          <ActionButton
+            label="Share"
+            icon={<Share2 size={16} color={colors.primaryForeground} />}
+            style={styles.action}
+            onPress={() => setShareCard(card)}
+          />
+          <ActionButton
+            label="View"
+            variant="soft"
+            icon={<Eye size={16} color={colors.primary} />}
+            style={styles.action}
+            onPress={() => navigation.navigate("PublicCard", { id: `card-${card.id}` })}
+          />
+          <ActionButton
+            label="Edit"
+            variant="soft"
+            icon={<Edit size={16} color={colors.primary} />}
+            style={styles.action}
+            onPress={() => navigation.navigate("CardCreate", { cardId: card.id })}
+          />
+        </View>
+      </View>
+    );
+  };
 
   if (!user) {
     return (
-      <View className="flex-1 bg-background">
-        <View className="border-b border-border bg-card px-4 py-4">
-          <Text className="text-xl font-bold text-foreground">My Cards</Text>
-        </View>
-
-        <ScrollView className="flex-1">
-          <View className="mx-4 mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 items-center">
-            <Lock size={28} color="#2463eb" />
-            <Text className="mt-2 text-base font-bold text-foreground">
-              Sign in to manage your cards
-            </Text>
-            <Text className="mt-1 text-xs text-muted-foreground text-center">
-              Create, edit, and share your digital business cards
-            </Text>
-            <Button
-              className="mt-3 rounded-xl"
-              onPress={() => navigation.navigate("Auth")}
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <FlatList
+          ref={listRef}
+          data={(sampleCards as any[]).slice(0, 4)}
+          keyExtractor={(item: any) => String(item.id)}
+          contentContainerStyle={styles.list}
+          ListHeaderComponent={
+            <View style={{ gap: 16 }}>
+              <View style={surface(colors)}>
+                <EmptyState
+                  emoji="📇"
+                  title="Sign in to manage your cards"
+                  message="Create, edit and share your digital business card."
+                  actionLabel="Sign In"
+                  onAction={() => navigation.navigate("Auth")}
+                />
+              </View>
+              {(sampleCards as any[]).length > 0 ? <SectionTitle title="Sample business cards" /> : null}
+            </View>
+          }
+          renderItem={({ item: card }: { item: any }) => (
+            <Tap
+              style={[surface(colors), styles.card, styles.sample]}
+              onPress={() => navigation.navigate("BusinessDetail", { id: `card-${card.id}` })}
             >
-              Sign In
-            </Button>
-          </View>
-
-          <View className="px-4 pt-4 pb-4">
-            <Text className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              📇 Preview: Sample Business Cards
-            </Text>
-            <View className="gap-3 opacity-80">
-              {demoCards.slice(0, 4).map((card: any) => (
-                <Pressable
-                  key={card.id}
-                  className="rounded-2xl border border-border bg-card p-4 shadow-sm"
-                  onPress={() => navigation.navigate("BusinessDetail", { id: `card-${card.id}` })}
-                >
-                  <View className="flex-row items-start gap-3">
-                    <View className="h-14 w-14 items-center justify-center rounded-full bg-primary/10 overflow-hidden border-2 border-primary/20">
-                      {card.logo_url ? (
-                        <Image
-                          source={{ uri: card.logo_url }}
-                          className="h-full w-full"
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <Text className="text-2xl">🏢</Text>
-                      )}
-                    </View>
-                    <View className="flex-1">
-                      <Text className="text-base font-bold text-foreground">
-                        {card.full_name}
-                      </Text>
-                      {card.job_title && (
-                        <Text className="text-xs font-medium text-primary">
-                          {card.job_title}
-                        </Text>
-                      )}
-                      {card.company_name && (
-                        <Text className="text-xs text-muted-foreground">
-                          {card.company_name}
-                        </Text>
-                      )}
-                      <View className="mt-1 flex-row items-center gap-1.5">
-                        {card.category && (
-                          <Text className="rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                            {card.category}
-                          </Text>
-                        )}
-                        <Text
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                            card.home_service
-                              ? "bg-blue-100 text-blue-700"
-                              : "bg-amber-100 text-amber-700"
-                          }`}
-                        >
-                          {card.home_service ? "🏠 Home" : "🏪 Visit"}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  {card.location && (
-                    <Text className="mt-2 text-xs text-muted-foreground">
-                      📍 {card.location}
-                    </Text>
-                  )}
-
-                  {card.offer && (
-                    <View className="mt-2 rounded-lg bg-accent/50 px-3 py-1.5">
-                      <Text className="text-xs font-medium text-accent-foreground">
-                        🎁 {card.offer}
-                      </Text>
-                    </View>
-                  )}
-
-                  {card.services && card.services.length > 0 && (
-                    <View className="mt-2 flex-row flex-wrap gap-1.5">
-                      {card.services.slice(0, 3).map((s: string) => (
-                        <Text
-                          key={s}
-                          className="rounded-md bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground"
-                        >
-                          {s}
-                        </Text>
-                      ))}
-                    </View>
-                  )}
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          {/* My Network Business Cards — shown to logged-in customers */}
-          {isFetchingNetwork ? (
-            <View className="px-4 pb-4">
-              <View className="my-4 flex-row items-center gap-3">
-                <View className="h-px flex-1 bg-border" />
-                <Text className="text-sm font-bold text-foreground">My Network Business Cards</Text>
-                <View className="h-px flex-1 bg-border" />
+              <Avatar uri={card.logo_url} fallback={(card.full_name || "?").charAt(0).toUpperCase()} size={52} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>{card.full_name}</Text>
+                <Text style={{ color: colors.mutedForeground, fontSize: 12 }} numberOfLines={1}>
+                  {[card.job_title, card.company_name].filter(Boolean).join(" · ")}
+                </Text>
+                {card.location ? (
+                  <Text style={{ color: colors.mutedForeground, fontSize: 12 }} numberOfLines={1}>📍 {card.location}</Text>
+                ) : null}
               </View>
-              <Skeleton className="h-36 w-full rounded-2xl mb-3" />
-              <Skeleton className="h-36 w-full rounded-2xl mb-3" />
-            </View>
-          ) : networkCards.length > 0 ? (
-            <View className="px-4 pb-4">
-              <View className="my-4 flex-row items-center gap-3">
-                <View className="h-px flex-1 bg-border" />
-                <Text className="text-sm font-bold text-foreground">My Network Business Cards</Text>
-                <View className="h-px flex-1 bg-border" />
-              </View>
-              {networkCards.map((card: any) => (
-                <Pressable
-                  key={card.id}
-                  className="mb-3 rounded-2xl border border-border bg-card p-4 shadow-sm"
-                  onPress={() => navigation.navigate("BusinessDetail", { id: card.id })}
-                >
-                  <View className="flex-row items-start gap-3">
-                    <View className="h-14 w-14 items-center justify-center rounded-full bg-primary/10 overflow-hidden border-2 border-primary/20">
-                      {card.logo_url ? (
-                        <Image source={{ uri: card.logo_url }} className="h-full w-full" resizeMode="cover" />
-                      ) : (
-                        <Text className="text-2xl">🏢</Text>
-                      )}
-                    </View>
-                    <View className="flex-1">
-                      <Text className="text-base font-bold text-foreground">{card.full_name}</Text>
-                      {card.job_title && (
-                        <Text className="text-xs font-medium text-primary">{card.job_title}</Text>
-                      )}
-                      {card.company_name && (
-                        <Text className="text-xs text-muted-foreground">{card.company_name}</Text>
-                      )}
-                      <View className="mt-1 flex-row items-center gap-1.5 flex-wrap">
-                        {card.category && (
-                          <Text className="rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                            {card.category}
-                          </Text>
-                        )}
-                        <Text className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                          👥 Friend
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                  {card.location && (
-                    <Text className="mt-2 text-xs text-muted-foreground">📍 {card.location}</Text>
-                  )}
-                  {card.offer && (
-                    <View className="mt-2 rounded-lg bg-accent/50 px-3 py-1.5">
-                      <Text className="text-xs font-medium text-accent-foreground">🎁 {card.offer}</Text>
-                    </View>
-                  )}
-                  {card.services && card.services.length > 0 && (
-                    <View className="mt-2 flex-row flex-wrap gap-1.5">
-                      {card.services.slice(0, 3).map((s: string, idx: number) => (
-                        <Text key={idx} className="rounded-md bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">
-                          {s}
-                        </Text>
-                      ))}
-                    </View>
-                  )}
-                  <View className="mt-3 flex-row gap-2">
-                    <Button
-                      size="sm"
-                      className="flex-1 rounded-lg"
-                      onPress={() => Linking.openURL(`tel:${card.phone}`)}
-                    >
-                      📞 Call
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1 rounded-lg"
-                      onPress={() => navigation.navigate("BusinessDetail", { id: card.id })}
-                    >
-                      👁️ View
-                    </Button>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-        </ScrollView>
+            </Tap>
+          )}
+        />
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-background">
-      <View className="border-b border-border bg-card px-4 py-4 flex-row items-center justify-between">
-        <Text className="text-xl font-bold text-foreground">My Cards</Text>
-        <View className="flex-row items-center gap-3">
-          <View className="flex-row items-center gap-1.5">
-            <Text className="text-xs font-medium text-muted-foreground">
-              {isBusiness ? "Business" : "Customer"}
-            </Text>
-            <Switch
-              value={isBusiness}
-              onValueChange={async (val) => {
-                const newRole = val ? "business" : "customer";
-                dispatch(setActiveRole(newRole));
-                await SecureStore.setItemAsync("activeRole", newRole);
-                if (val) {
-                  navigation.navigate("ChooseListingType");
-                } else {
-                  toast.success("Switched to customer mode");
-                }
-              }}
-              trackColor={{ false: "#d1d5db", true: "#2563eb" }}
-              thumbColor="#ffffff"
-              style={{ transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] }}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <FlatList
+        ref={listRef}
+        key={isTablet ? "grid" : "list"}
+        numColumns={isTablet ? 2 : 1}
+        columnWrapperStyle={isTablet ? { gap: 12 } : undefined}
+        data={isLoading ? [] : cards}
+        keyExtractor={(item: any) => String(item.id)}
+        renderItem={renderCard}
+        contentContainerStyle={[styles.list, cards.length > 0 && { paddingBottom: 90 }]}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} tintColor={colors.primary} />
+        }
+        ListHeaderComponent={
+          <View style={{ gap: 4 }}>
+            <View style={styles.titleRow}>
+              <Text style={[styles.screenTitle, { color: colors.foreground }]}>My Cards</Text>
+              <ActionButton label="New card" icon={<Plus size={16} color={colors.primaryForeground} />} onPress={createCard} />
+            </View>
+            <View style={{ marginHorizontal: -16, marginBottom: 8 }}>
+              <BusinessOnboarding />
+            </View>
+          </View>
+        }
+        ListEmptyComponent={
+          isLoading ? (
+            <View style={{ gap: 12 }}>
+              <Skeleton style={{ height: 170, borderRadius: 16 }} />
+              <Skeleton style={{ height: 170, borderRadius: 16 }} />
+            </View>
+          ) : (
+            <EmptyState
+              emoji="📇"
+              title="You haven't created any cards yet."
+              message="Create your first digital business card and share it in seconds."
+              actionLabel="Create Card"
+              onAction={createCard}
             />
-          </View>
-          <Pressable
-            onPress={() => navigation.navigate("UnifiedScanner")}
-            className="h-10 w-10 items-center justify-center rounded-full bg-primary/10"
-          >
-            <QrCode size={18} color="#2563eb" />
-          </Pressable>
-          <Pressable
-            onPress={() => navigation.navigate("CardCreate", plan ? { plan, skipPreview: true } : { skipPreview: true })}
-            className="h-10 w-10 items-center justify-center rounded-full bg-primary"
-          >
-            <Plus size={18} color="#ffffff" />
-          </Pressable>
-        </View>
-      </View>
-
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: cards.length > 0 ? 80 : 16 }} refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={["#2463eb"]} tintColor="#2463eb" />
-        }>
-        {isLoading ? (
-          <View className="px-4 py-4 gap-4">
-            {[1, 2].map((i) => (
-              <Skeleton key={i} className="h-40 w-full rounded-2xl" />
-            ))}
-          </View>
-        ) : cards.length === 0 ? (
-          <View>
-            <BusinessOnboarding />
-            <View className="items-center px-6 pt-16">
-              <View className="mb-6 h-24 w-24 items-center justify-center rounded-3xl bg-muted">
-                <Text className="text-4xl">📇</Text>
-              </View>
-              <Text className="text-lg font-bold text-foreground">
-                You haven't created any cards yet.
-              </Text>
-              <Text className="mt-2 text-center text-sm text-muted-foreground">
-                Use the Quick Start Guide above or tap + to create your first card
-              </Text>
-              <Button
-                className="mt-6 rounded-xl"
-                onPress={() => navigation.navigate("CardCreate", plan ? { plan, skipPreview: true } : { skipPreview: true })}
-              >
-                <Plus size={14} color="#ffffff" />
-                <Text className="text-sm font-medium text-primary-foreground">Create Card</Text>
-              </Button>
-            </View>
-          </View>
-        ) : (
-          <View className="px-4 py-4 gap-4">
-            <BusinessOnboarding />
-            {cards.map((card: any) => {
-              const promo = promoByCardId[card.id];
-              const tier = (promo?.tier || "free") as Tier;
-              const isPremium = tier !== "free" && promo?.status === "active";
-              const statusColor = promo?.status === "active"
-                ? "bg-green-100 text-green-700"
-                : promo?.status === "pending_payment"
-                ? "bg-amber-100 text-amber-700"
-                : "bg-gray-100 text-gray-600";
-              const categoryText = card.category
-                ? (Array.isArray(card.category) ? card.category : [card.category]).join(" • ")
-                : undefined;
-
-              const badges = promo
-                ? [
-                    {
-                      id: "plan",
-                      label: isPremium ? `⭐ ${promo.plan_name || "Premium"}` : "🆓 Free",
-                      className: `rounded-full px-2 py-0.5 text-[10px] font-bold ${isPremium ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"}`,
-                    },
-                    ...(tier !== "free"
-                      ? [
-                          {
-                            id: "tier",
-                            label: getTierLabel(tier),
-                            className: "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                            style: { backgroundColor: `${getTierColor(tier)}20`, color: getTierColor(tier) },
-                          },
-                        ]
-                      : []),
-                    {
-                      id: "status",
-                      label: promo.status === "active" ? "✅ Active" : promo.status === "pending_payment" ? "⏳ Pending Payment" : promo.status,
-                      className: `rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusColor}`,
-                    },
-                  ]
-                : [];
-
-              return (
-                <BusinessCardItem
-                  key={card.id}
-                  title={card.full_name}
-                  subtitle={card.job_title || undefined}
-                  secondaryText={card.company_name || undefined}
-                  category={categoryText}
-                  avatarUri={card.logo_url}
-                  badges={badges}
-                  badgeFooter={
-                    promo?.expiry_date ? (
-                      <Text className="text-[10px] text-gray-500">Expires {new Date(promo.expiry_date).toLocaleDateString()}</Text>
-                    ) : undefined
-                  }
-                  location={card.location || undefined}
-                  offer={card.offer || undefined}
-                  services={Array.isArray(card.services) ? card.services : []}
-                  topRight={
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Pressable className="p-1">
-                          <MoreVertical size={16} color="#6a7181" />
-                        </Pressable>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onPress={() => navigation.navigate("PublicCard", { id: `card-${card.id}` })}>
-                          <Eye size={14} color={iconColor} /> View
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onPress={() => navigation.navigate("CardCreate", { cardId: card.id })}>
-                          <Edit size={14} color={iconColor} /> Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onPress={() => setShareCard(card)}>
-                          <Share2 size={14} color={iconColor} /> Share
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {isBusiness && (
-                          <DropdownMenuItem onPress={() => navigation.navigate("AdCreate", { cardId: card.id })}>
-                            <Megaphone size={14} color={iconColor} /> Run Ad
-                          </DropdownMenuItem>
-                        )}
-                        {isBusiness && (
-                          <DropdownMenuItem onPress={() => navigation.navigate("EventCreate", { cardId: card.id })}>
-                            <Calendar size={14} color={iconColor} /> List Event
-                          </DropdownMenuItem>
-                        )}
-                        {isBusiness && (
-                          <DropdownMenuItem onPress={() => handleCreateVoucherFor(promo)}>
-                            <Tag size={14} color={iconColor} /> Create Voucher
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive" onPress={() => deleteCard.mutateAsync(card.id)}>
-                          <Trash2 size={14} color="#ef4343" /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  }
-                  actions={
-                    <View className="gap-2">
-                      {promo?.status === "pending_payment" ? (
-                        <View className="flex-row gap-2">
-                          <Button
-                            size="sm"
-                            className="flex-1 rounded-lg bg-amber-500"
-                            onPress={() => navigation.navigate("PremiumPlanSelection", { promotionId: promo.id, businessCardId: card.id })}
-                          >
-                            <Text className="text-xs font-medium text-white">💳 Complete Payment</Text>
-                          </Button>
-                        </View>
-                      ) : null}
-                      <View className="flex-row gap-2">
-                        <Button size="sm" className="flex-1 rounded-lg" onPress={() => setShareCard(card)}>
-                          <Share2 size={14} color="#ffffff" /> Share
-                        </Button>
-                        {isBusiness && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="flex-1 rounded-lg"
-                            onPress={() => navigation.navigate("AdCreate", { cardId: card.id })}
-                          >
-                            📣 Promote
-                          </Button>
-                        )}
-                        {isBusiness && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="flex-1 rounded-lg"
-                            onPress={() => navigation.navigate("EventCreate", { cardId: card.id })}
-                          >
-                            🎫 Event
-                          </Button>
-                        )}
-                      </View>
-                    </View>
-                  }
-                />
-              );
-            })}
-          </View>
-        )}
-
-        {/* My Promotions Section */}
-        {visiblePromotions.length > 0 && (
-          <View className="px-4 py-2">
-            <View className="my-3 flex-row items-center gap-3">
-              <View className="h-px flex-1 bg-border" />
-              <Text className="text-sm font-bold text-foreground">My Promotions</Text>
-              <View className="h-px flex-1 bg-border" />
-            </View>
-            <View className="gap-3">
-              {visiblePromotions.map((promo: any) => {
-                const tier = (promo.tier || 'free') as Tier;
-                const isPremium = tier !== 'free' && promo.status === 'active';
-                const statusColor = promo.status === 'active'
-                  ? 'bg-green-100 text-green-700'
-                  : promo.status === 'pending_payment'
-                  ? 'bg-amber-100 text-amber-700'
-                  : promo.status === 'expired'
-                  ? 'bg-red-100 text-red-600'
-                  : 'bg-gray-100 text-gray-600';
-                const statusLabel = promo.status === 'active' ? '✅ Active'
-                  : promo.status === 'pending_payment' ? '⏳ Pending Payment'
-                  : promo.status === 'expired' ? '❌ Expired'
-                  : promo.status;
-                const categories = promo.business_card?.category
-                  ? (Array.isArray(promo.business_card.category) ? promo.business_card.category : [promo.business_card.category]).join(' • ')
-                  : null;
-
-                const badges = [
-                  {
-                    id: "status",
-                    label: statusLabel,
-                    className: `rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusColor}`,
-                  },
-                  ...(isPremium
-                    ? [
-                        {
-                          id: "tier",
-                          label: getTierLabel(tier),
-                          className: "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                          style: { backgroundColor: getTierColor(tier) + "20", color: getTierColor(tier) },
-                        },
-                      ]
-                    : []),
-                ];
-
-                return (
-                  <BusinessCardItem
-                    key={promo.id}
-                    title={promo.business_name || "Business"}
-                    category={categories || undefined}
-                    fallbackAvatar="📣"
-                    badges={badges}
-                    badgeFooter={
-                      promo.expiry_date ? (
-                        <Text className="text-[10px] text-gray-500">Expires {new Date(promo.expiry_date).toLocaleDateString()}</Text>
-                      ) : undefined
-                    }
-                    minHeight={168}
-                    topRight={
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Pressable className="p-1">
-                            <MoreVertical size={16} color="#6a7181" />
-                          </Pressable>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onPress={() => navigation.navigate("BusinessDetail", { id: `promo-${promo.id}` })}>
-                            <Eye size={14} color={iconColor} /> View
-                          </DropdownMenuItem>
-                          {isBusiness && (
-                            <DropdownMenuItem onPress={() => navigation.navigate("BusinessPromotionForm", { promotionId: promo.id, editMode: true })}>
-                              <Edit size={14} color={iconColor} /> Edit
-                            </DropdownMenuItem>
-                          )}
-                          {isBusiness && <DropdownMenuSeparator />}
-                          {isBusiness && promo.status !== 'cancelled' && (
-                            <DropdownMenuItem className="text-destructive" onPress={() => {
-                              console.log('[MyCards][DeletePromotion] menu-click', {
-                                promotionId: promo.id,
-                                businessName: promo.business_name,
-                                status: promo.status,
-                                tier: promo.tier,
-                              });
-                              setPromotionToDelete(promo);
-                            }}>
-                              <Trash2 size={14} color="#ef4343" /> Cancel
-                            </DropdownMenuItem>
-                          )}
-                          {isBusiness && promo.status === 'cancelled' && (
-                            <DropdownMenuItem onPress={() => handleUndoPromotionCancel(promo)}>
-                              <Edit size={14} color={iconColor} /> Undo Cancel
-                            </DropdownMenuItem>
-                          )}
-                          {isBusiness && promo.status === 'cancelled' && (
-                            <DropdownMenuItem className="text-destructive" onPress={() => setPromotionToPermanentDelete(promo)}>
-                              <Trash2 size={14} color="#ef4343" /> Delete Permanently
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    }
-                    actions={
-                      <View className="gap-2">
-                        {promo.status === 'pending_payment' ? (
-                          <Button
-                            size="sm"
-                            className="rounded-lg bg-amber-500"
-                            onPress={() => navigation.navigate("PremiumPlanSelection", { promotionId: promo.id, businessCardId: promo.business_card_id })}
-                          >
-                            <Text className="text-xs font-medium text-white">💳 Complete Payment</Text>
-                          </Button>
-                        ) : null}
-                      </View>
-                    }
-                  />
-                );
-              })}
-            </View>
-          </View>
-        )}
-
-        {/* My Network Business Cards */}
-        {isFetchingNetwork ? (
-          <View className="px-4 pb-4">
-            <View className="my-4 flex-row items-center gap-3">
-              <View className="h-px flex-1 bg-border" />
-              <Text className="text-sm font-bold text-foreground">My Network Business Cards</Text>
-              <View className="h-px flex-1 bg-border" />
-            </View>
-            <Skeleton className="h-36 w-full rounded-2xl mb-3" />
-            <Skeleton className="h-36 w-full rounded-2xl mb-3" />
-          </View>
-        ) : networkCards.length > 0 ? (
-          <View className="px-4 pb-4">
-            <View className="my-4 flex-row items-center gap-3">
-              <View className="h-px flex-1 bg-border" />
-              <Text className="text-sm font-bold text-foreground">My Network Business Cards</Text>
-              <View className="h-px flex-1 bg-border" />
-            </View>
-            {networkCards.map((card: any) => (
-              <Pressable
-                key={card.id}
-                className="mb-3 rounded-2xl border border-border bg-card p-4 shadow-sm"
-                onPress={() => navigation.navigate("BusinessDetail", { id: card.id })}
-              >
-                <View className="flex-row items-start gap-3">
-                  <View className="h-14 w-14 items-center justify-center rounded-full bg-primary/10 overflow-hidden border-2 border-primary/20">
-                    {card.logo_url ? (
-                      <Image source={{ uri: card.logo_url }} className="h-full w-full" resizeMode="cover" />
-                    ) : (
-                      <Text className="text-2xl">🏢</Text>
-                    )}
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-base font-bold text-foreground">{card.full_name}</Text>
-                    {card.job_title && (
-                      <Text className="text-xs font-medium text-primary">{card.job_title}</Text>
-                    )}
-                    {card.company_name && (
-                      <Text className="text-xs text-muted-foreground">{card.company_name}</Text>
-                    )}
-                    <View className="mt-1 flex-row items-center gap-1.5 flex-wrap">
-                      {card.category && (
-                        <Text className="rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                          {card.category}
-                        </Text>
-                      )}
-                      <Text className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                        👥 Friend
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-                {card.location && (
-                  <Text className="mt-2 text-xs text-muted-foreground">📍 {card.location}</Text>
-                )}
-                {card.offer && (
-                  <View className="mt-2 rounded-lg bg-accent/50 px-3 py-1.5">
-                    <Text className="text-xs font-medium text-accent-foreground">🎁 {card.offer}</Text>
-                  </View>
-                )}
-                {card.services && card.services.length > 0 && (
-                  <View className="mt-2 flex-row flex-wrap gap-1.5">
-                    {card.services.slice(0, 3).map((s: string, idx: number) => (
-                      <Text key={idx} className="rounded-md bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">
-                        {s}
-                      </Text>
-                    ))}
-                  </View>
-                )}
-                <View className="mt-3 flex-row gap-2">
-                  <Button
-                    size="sm"
-                    className="flex-1 rounded-lg"
-                    onPress={() => Linking.openURL(`tel:${card.phone}`)}
-                  >
-                    📞 Call
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1 rounded-lg"
-                    onPress={() => navigation.navigate("BusinessDetail", { id: card.id })}
-                  >
-                    👁️ View
-                  </Button>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-      </ScrollView>
+          )
+        }
+      />
 
       {cards.length > 0 && (
         <GroupSharingFAB
-          onCreate={() => { setGsModalMode('create'); setShowGSModal(true); }}
-          onJoin={() => { setGsModalMode('join'); setShowGSModal(true); }}
+          onCreate={() => { setGsModalMode("create"); setShowGSModal(true); }}
+          onJoin={() => { setGsModalMode("join"); setShowGSModal(true); }}
         />
       )}
 
-      {/* ── Group Sharing modals ──────────────────────────────────────── */}
       <GroupSharingModal
         visible={showGSModal}
         mode={gsModalMode}
@@ -984,7 +467,7 @@ const MyCards = () => {
                 </View>
               ) : (
                 <View style={{ width: 240, height: 240, borderRadius: 120, borderWidth: 5, borderColor: '#FFFFFF', backgroundColor: '#5A7B92', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
-                  <Text style={{ fontSize: 90 }}>🏢</Text>
+                  <Text style={{ fontSize: 90 }} maxFontSizeMultiplier={1}>🏢</Text>
                 </View>
               )}
             </View>
@@ -992,10 +475,10 @@ const MyCards = () => {
             <View style={{ width: '60%', backgroundColor: '#E8EAED', padding: 50, paddingLeft: 60, justifyContent: 'center' }}>
               {/* Header */}
               <View style={{ marginBottom: 40 }}>
-                <Text style={{ fontSize: 56, fontWeight: '800', color: '#4A6B82', marginBottom: 8, letterSpacing: 1 }} numberOfLines={1}>
+                <Text style={{ fontSize: 56, fontWeight: '800', color: '#4A6B82', marginBottom: 8, letterSpacing: 1 }} numberOfLines={1} maxFontSizeMultiplier={1}>
                   {shareCard?.full_name}
                 </Text>
-                <Text style={{ fontSize: 20, fontWeight: '600', color: '#7A8A99', letterSpacing: 2 }} numberOfLines={1}>
+                <Text style={{ fontSize: 20, fontWeight: '600', color: '#7A8A99', letterSpacing: 2 }} numberOfLines={1} maxFontSizeMultiplier={1}>
                   {[shareCard?.company_name, shareCard?.job_title].filter(Boolean).join('  |  ')}
                 </Text>
               </View>
@@ -1006,38 +489,38 @@ const MyCards = () => {
                     <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#6B7280', justifyContent: 'center', alignItems: 'center' }}>
                       <Phone size={16} color="#FFFFFF" />
                     </View>
-                    <Text style={{ fontSize: 20, color: '#4A6B82', fontWeight: '500', flex: 1 }}>{shareCard.phone}</Text>
+                    <Text style={{ fontSize: 20, color: '#4A6B82', fontWeight: '500', flex: 1 }} maxFontSizeMultiplier={1}>{shareCard.phone}</Text>
                   </View>
                 ) : null}
                 {shareCard?.email ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
                     <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#4A6B82', justifyContent: 'center', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 15, color: '#FFFFFF' }}>✉</Text>
+                      <Text style={{ fontSize: 15, color: '#FFFFFF' }} maxFontSizeMultiplier={1}>✉</Text>
                     </View>
-                    <Text style={{ fontSize: 20, color: '#4A6B82', fontWeight: '500', flex: 1 }}>{shareCard.email}</Text>
+                    <Text style={{ fontSize: 20, color: '#4A6B82', fontWeight: '500', flex: 1 }} maxFontSizeMultiplier={1}>{shareCard.email}</Text>
                   </View>
                 ) : null}
                 {shareCard?.company_website ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
                     <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#4A6B82', justifyContent: 'center', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 15, color: '#FFFFFF' }}>⦿</Text>
+                      <Text style={{ fontSize: 15, color: '#FFFFFF' }} maxFontSizeMultiplier={1}>⦿</Text>
                     </View>
-                    <Text style={{ fontSize: 20, color: '#4A6B82', fontWeight: '500', flex: 1 }}>{shareCard.company_website}</Text>
+                    <Text style={{ fontSize: 20, color: '#4A6B82', fontWeight: '500', flex: 1 }} maxFontSizeMultiplier={1}>{shareCard.company_website}</Text>
                   </View>
                 ) : null}
                 {shareCard?.location ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
                     <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#4A6B82', justifyContent: 'center', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 15, color: '#FFFFFF' }}>⌖</Text>
+                      <Text style={{ fontSize: 15, color: '#FFFFFF' }} maxFontSizeMultiplier={1}>⌖</Text>
                     </View>
-                    <Text style={{ fontSize: 20, color: '#4A6B82', fontWeight: '500', flex: 1 }}>{shareCard.location}</Text>
+                    <Text style={{ fontSize: 20, color: '#4A6B82', fontWeight: '500', flex: 1 }} maxFontSizeMultiplier={1}>{shareCard.location}</Text>
                   </View>
                 ) : null}
               </View>
               {/* Watermark */}
               <View style={{ position: 'absolute', bottom: 12, right: 15, backgroundColor: 'rgba(255,255,255,0.95)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2, elevation: 2 }}>
                 <Image source={require('../../assets/logo.png')} style={{ width: 24, height: 24 }} resizeMode="contain" />
-                <Text style={{ fontSize: 13, fontWeight: '700' }}>
+                <Text style={{ fontSize: 13, fontWeight: '700' }} maxFontSizeMultiplier={1}>
                   <Text style={{ color: '#FF8C00' }}>Instant</Text><Text style={{ color: '#4A6B82' }}>lly</Text>
                 </Text>
               </View>
@@ -1045,12 +528,8 @@ const MyCards = () => {
           </View>
 
           <View className="items-center gap-4 py-4">
-            {shareCard ? (
-              <QRCode value={`instantllycards://card/card-${shareCard.id}`} size={160} />
-            ) : null}
-            <Text className="text-xs text-muted-foreground">
-              Scan to view this card
-            </Text>
+            {shareCard ? <QRCode value={`instantllycards://card/card-${shareCard.id}`} size={160} /> : null}
+            <Text className="text-xs text-muted-foreground">Scan to view this card</Text>
           </View>
           <View className="gap-2">
             <Button
@@ -1063,88 +542,30 @@ const MyCards = () => {
             >
               📲 Share Within App
             </Button>
-            <Button
-              className="w-full rounded-xl"
-              onPress={handleCopyLink}
-            >
+            <Button className="w-full rounded-xl" onPress={handleCopyLink}>
               📋 Copy Link
             </Button>
-            <Button
-              variant="outline"
-              className="w-full rounded-xl"
-              onPress={handleWhatsAppShare}
-            >
+            <Button variant="outline" className="w-full rounded-xl" onPress={handleWhatsAppShare}>
               💬 Share via WhatsApp
             </Button>
           </View>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!promotionToDelete} onOpenChange={() => setPromotionToDelete(null)}>
+      <Dialog open={!!cardToDelete} onOpenChange={() => setCardToDelete(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Cancel Promotion?</DialogTitle>
+            <DialogTitle>Delete card?</DialogTitle>
           </DialogHeader>
-          <View className="gap-3 py-2">
-            <Text className="text-sm text-muted-foreground">
-              You are about to cancel
-              <Text className="font-semibold text-foreground"> {promotionToDelete?.business_name || "this promotion"}</Text>.
-            </Text>
-            <Text className="text-xs text-destructive">
-              This will hide this promotion from active lists. You can undo this later from the three-dot menu.
-            </Text>
-          </View>
+          <Text className="py-2 text-sm text-muted-foreground">
+            "{cardToDelete?.full_name}" will be permanently deleted.
+          </Text>
           <View className="mt-2 flex-row gap-2">
-            <Button
-              variant="outline"
-              className="flex-1 rounded-xl"
-              disabled={isDeletingPromotion}
-              onPress={() => setPromotionToDelete(null)}
-            >
+            <Button variant="outline" className="flex-1 rounded-xl" onPress={() => setCardToDelete(null)}>
               Keep
             </Button>
-            <Button
-              variant="destructive"
-              className="flex-1 rounded-xl"
-              disabled={isDeletingPromotion}
-              onPress={handleConfirmPromotionDelete}
-            >
-              {isDeletingPromotion ? "Cancelling..." : "Cancel Promotion"}
-            </Button>
-          </View>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!promotionToPermanentDelete} onOpenChange={() => setPromotionToPermanentDelete(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete Permanently?</DialogTitle>
-          </DialogHeader>
-          <View className="gap-3 py-2">
-            <Text className="text-sm text-muted-foreground">
-              You are about to permanently delete
-              <Text className="font-semibold text-foreground"> {promotionToPermanentDelete?.business_name || "this promotion"}</Text>.
-            </Text>
-            <Text className="text-xs text-destructive">
-              This action is irreversible.
-            </Text>
-          </View>
-          <View className="mt-2 flex-row gap-2">
-            <Button
-              variant="outline"
-              className="flex-1 rounded-xl"
-              disabled={isDeletingPromotion}
-              onPress={() => setPromotionToPermanentDelete(null)}
-            >
-              Keep
-            </Button>
-            <Button
-              variant="destructive"
-              className="flex-1 rounded-xl"
-              disabled={isDeletingPromotion}
-              onPress={handleConfirmPermanentPromotionDelete}
-            >
-              {isDeletingPromotion ? "Deleting..." : "Delete Permanently"}
+            <Button variant="destructive" className="flex-1 rounded-xl" onPress={confirmDeleteCard}>
+              Delete
             </Button>
           </View>
         </DialogContent>
@@ -1167,5 +588,24 @@ const MyCards = () => {
   );
 };
 
-export default MyCards;
+const styles = StyleSheet.create({
+  list: { padding: 16, gap: 12 },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, gap: 12 },
+  screenTitle: { fontSize: 22, fontWeight: "800", flexShrink: 1 },
+  card: { padding: 14 },
+  gridCard: { flex: 1, maxWidth: "50%" },
+  sample: { flexDirection: "row", alignItems: "center", gap: 12 },
+  cardTop: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
+  identity: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+  name: { fontSize: 17, fontWeight: "700" },
+  more: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 10 },
+  pill: { fontSize: 11, fontWeight: "700", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, overflow: "hidden" },
+  tag: { fontSize: 11, fontWeight: "600", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, overflow: "hidden", maxWidth: 160 },
+  line: { fontSize: 12, marginTop: 8 },
+  offer: { marginTop: 8, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  actions: { flexDirection: "row", gap: 8, marginTop: 14 },
+  action: { flex: 1, paddingHorizontal: 6 },
+});
 
+export default MyCards;

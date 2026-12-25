@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, useRef, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
+import { AppState } from 'react-native';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 
@@ -31,7 +32,6 @@ export function CreditsProvider({ children }: { children: ReactNode }) {
   const [daysRemaining, setDaysRemaining] = useState<number | null>(null);
   const [expired, setExpired] = useState(false);
   const [loading, setLoading] = useState(true);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchBalance = async () => {
     try {
@@ -57,16 +57,26 @@ export function CreditsProvider({ children }: { children: ReactNode }) {
 
   const refreshCredits = () => fetchBalance();
 
+  // Refresh once a minute and whenever the app comes back to the foreground.
   useEffect(() => {
     fetchBalance();
-    intervalRef.current = setInterval(fetchBalance, 3000);
+    const interval = setInterval(fetchBalance, 60000);
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') fetchBalance();
+    });
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      clearInterval(interval);
+      appState.remove();
     };
   }, []);
 
+  const value = useMemo(
+    () => ({ credits, creditsExpiryDate, daysRemaining, expired, loading, refreshCredits }),
+    [credits, creditsExpiryDate, daysRemaining, expired, loading],
+  );
+
   return (
-    <CreditsContext.Provider value={{ credits, creditsExpiryDate, daysRemaining, expired, loading, refreshCredits }}>
+    <CreditsContext.Provider value={value}>
       {children}
     </CreditsContext.Provider>
   );

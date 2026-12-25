@@ -1,4 +1,4 @@
-import { Alert } from "react-native";
+import { Alert, Platform, ToastAndroid } from "react-native";
 
 type ToastInput =
   | string
@@ -6,6 +6,12 @@ type ToastInput =
       title: string;
       description?: string;
     };
+
+// Confirmations show briefly without blocking on Android; errors still need a tap.
+const notify = (title: string, message: string) => {
+  if (Platform.OS === "android") ToastAndroid.show(message, ToastAndroid.SHORT);
+  else Alert.alert(title, message);
+};
 
 export const toast = (input: ToastInput) => {
   if (typeof input === "string") {
@@ -16,7 +22,7 @@ export const toast = (input: ToastInput) => {
 };
 
 toast.success = (message: string) => {
-  Alert.alert("Success", message);
+  notify("Success", message);
 };
 
 toast.error = (message: string) => {
@@ -24,5 +30,5 @@ toast.error = (message: string) => {
 };
 
 toast.info = (message: string) => {
-  Alert.alert("Info", message);
+  notify("Info", message);
 };

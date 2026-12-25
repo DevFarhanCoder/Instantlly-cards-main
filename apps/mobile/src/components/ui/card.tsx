@@ -7,7 +7,7 @@ const Card = React.forwardRef<View, ViewProps & { className?: string }>(
     <View
       ref={ref}
       className={cn(
-        "rounded-lg border border-border bg-card shadow-sm",
+        "rounded-2xl border border-border bg-card shadow-sm",
         className
       )}
       {...props}

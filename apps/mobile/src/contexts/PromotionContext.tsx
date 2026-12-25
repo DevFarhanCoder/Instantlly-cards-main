@@ -57,8 +57,6 @@ export function PromotionProvider({ children }: { children: React.ReactNode }) {
   // All promotions (free + premium + pending) — no filtering
   const allPromos = useMemo(() => promotions as any[], [promotions]);
 
-  console.log(`[PromotionContext] render: allPromos=${allPromos.length} selectedId=${selectedId} promos=${JSON.stringify(allPromos.map((p: any) => ({ id: p.id, name: p.business_name, tier: p.tier, status: p.status })))}`);
-
   const effectiveSelectedId = useMemo(() => {
     // If still loading promotions, keep stored id so we don't flash empty state.
     if (isLoading) return selectedId;
@@ -93,10 +91,7 @@ export function PromotionProvider({ children }: { children: React.ReactNode }) {
     return effectiveTier(selectedPromotion.tier, selectedPromotion.status);
   }, [selectedPromotion]);
 
-  console.log(`[PromotionContext] effectiveSelectedId=${effectiveSelectedId} selectedPromotion=${selectedPromotion?.id ?? 'null'} tier=${tier} promoTier=${selectedPromotion?.tier ?? 'n/a'} promoStatus=${selectedPromotion?.status ?? 'n/a'} businessCardId=${selectedPromotion?.business_card_id ?? 'n/a'}`);
-
   const selectPromotion = useCallback((id: number | null) => {
-    console.log(`[PromotionContext] selectPromotion called: ${id}`);
     setSelectedId(id);
     if (!id) {
       AsyncStorage.removeItem(SELECTED_PROMOTION_KEY).catch(() => {});
@@ -137,7 +132,6 @@ export function usePromotionTier(promotionId: number | null | undefined): { tier
     // effectiveTier downgrades non-active to 'free'
     return effectiveTier(promo.tier, promo.status);
   }, [promotionId, promotions]);
-  console.log(`[usePromotionTier] promotionId=${promotionId} resolvedTier=${tier} totalPromos=${promotions.length}`);
   return { tier, isLoading };
 }
 
