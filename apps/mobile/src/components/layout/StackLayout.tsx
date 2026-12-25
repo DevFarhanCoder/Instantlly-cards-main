@@ -5,6 +5,7 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import BannerAdSlot from "../ads/BannerAdSlot";
 import { ScreenHeader } from "../design";
 import { useColors } from "../../theme/colors";
+import { useAuth } from "../../hooks/useAuth";
 import { CONTENT_MAX_WIDTH } from "../../theme/responsive";
 
 /**
@@ -15,11 +16,14 @@ import { CONTENT_MAX_WIDTH } from "../../theme/responsive";
 export default function StackLayout({
   children,
   title,
+  guestTitle,
   showAd = true,
   padTop = true,
 }: {
   children: ReactNode;
   title?: string;
+  /** Header shown only when signed out, for screens whose sign-in prompt has no back button. */
+  guestTitle?: string;
   showAd?: boolean;
   /** Set false for screens that already pad for the status bar themselves. */
   padTop?: boolean;
@@ -27,6 +31,8 @@ export default function StackLayout({
   const colors = useColors();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const { user } = useAuth();
+  const headerTitle = title ?? (user ? undefined : guestTitle);
   const [ready, setReady] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
@@ -49,7 +55,7 @@ export default function StackLayout({
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
       <View style={styles.column}>
-        {title ? <ScreenHeader title={title} onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined} /> : null}
+        {headerTitle ? <ScreenHeader title={headerTitle} onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined} /> : null}
         {ready ? (
           children
         ) : (

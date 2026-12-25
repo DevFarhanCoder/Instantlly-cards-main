@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import * as Clipboard from "expo-clipboard";
-import { FlatList, Image, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useNavigation, useRoute, useScrollToTop } from "@react-navigation/native";
 import { Calendar, Edit, Eye, Megaphone, MoreVertical, Phone, Plus, Share2, Tag, Trash2 } from "lucide-react-native";
 import QRCode from "react-native-qrcode-svg";
@@ -9,7 +9,7 @@ import ContactPickerModal from "../components/ContactPickerModal";
 import { ContactVoucherAdminModal } from "../components/ContactVoucherAdminModal";
 import { isVoucherAdmin } from "../lib/voucherAdmin";
 import { buildReferralPlayStoreLink, buildWhatsAppMessage, type ShareCardData } from "../components/ShareCardModal";
-import { ActionButton, Avatar, EmptyState, SectionTitle, surface, Tap } from "../components/design";
+import { ActionButton, Avatar, EmptyState, surface, Tap } from "../components/design";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import {
@@ -23,7 +23,6 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useAuth } from "../hooks/useAuth";
 import { useUserRole } from "../hooks/useUserRole";
 import { useBusinessCards, type BusinessCardRow } from "../hooks/useBusinessCards";
-import { useDirectoryCards } from "../hooks/useDirectoryCards";
 import { useGetMyPromotionsQuery } from "../store/api/promotionsApi";
 import BusinessOnboarding from "../components/business/BusinessOnboarding";
 import { toast } from "../lib/toast";
@@ -66,8 +65,6 @@ const MyCards = () => {
   useScrollToTop(listRef);
 
   const { cards, isLoading, deleteCard, refetch: refetchCards } = useBusinessCards() as any;
-  // Guests see a preview of sample cards; signed-in users only see their own.
-  const { data: sampleCards = [] } = useDirectoryCards(user ? { skip: true } : undefined);
   const { data: myPromotions = [], refetch: refetchPromotions } = useGetMyPromotionsQuery(undefined, { skip: !user });
   const { data: referralStats } = useGetReferralStatsQuery(undefined, { skip: !user });
 
@@ -331,45 +328,17 @@ const MyCards = () => {
 
   if (!user) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <FlatList
-          ref={listRef}
-          data={(sampleCards as any[]).slice(0, 4)}
-          keyExtractor={(item: any) => String(item.id)}
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={
-            <View style={{ gap: 16 }}>
-              <View style={surface(colors)}>
-                <EmptyState
-                  emoji="📇"
-                  title="Sign in to manage your cards"
-                  message="Create, edit and share your digital business card."
-                  actionLabel="Sign In"
-                  onAction={() => navigation.navigate("Auth")}
-                />
-              </View>
-              {(sampleCards as any[]).length > 0 ? <SectionTitle title="Sample business cards" /> : null}
-            </View>
-          }
-          renderItem={({ item: card }: { item: any }) => (
-            <Tap
-              style={[surface(colors), styles.card, styles.sample]}
-              onPress={() => navigation.navigate("BusinessDetail", { id: `card-${card.id}` })}
-            >
-              <Avatar uri={card.logo_url} fallback={(card.full_name || "?").charAt(0).toUpperCase()} size={52} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>{card.full_name}</Text>
-                <Text style={{ color: colors.mutedForeground, fontSize: 12 }} numberOfLines={1}>
-                  {[card.job_title, card.company_name].filter(Boolean).join(" · ")}
-                </Text>
-                {card.location ? (
-                  <Text style={{ color: colors.mutedForeground, fontSize: 12 }} numberOfLines={1}>📍 {card.location}</Text>
-                ) : null}
-              </View>
-            </Tap>
-          )}
-        />
-      </View>
+      <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={styles.signedOut}>
+        <View style={surface(colors)}>
+          <EmptyState
+            emoji="📇"
+            title="Sign in to manage your cards"
+            message="Create, edit and share your digital business card."
+            actionLabel="Sign In"
+            onAction={() => navigation.navigate("Auth")}
+          />
+        </View>
+      </ScrollView>
     );
   }
 
@@ -593,8 +562,8 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, gap: 12 },
   screenTitle: { fontSize: 22, fontWeight: "800", flexShrink: 1 },
   card: { padding: 14 },
+  signedOut: { flexGrow: 1, justifyContent: "center", padding: 16 },
   gridCard: { flex: 1, maxWidth: "50%" },
-  sample: { flexDirection: "row", alignItems: "center", gap: 12 },
   cardTop: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
   identity: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
   name: { fontSize: 17, fontWeight: "700" },

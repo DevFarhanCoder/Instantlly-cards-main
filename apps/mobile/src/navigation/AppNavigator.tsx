@@ -108,8 +108,8 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 // React Navigation would see a new component identity on every parent render
 // and unmount + remount the active screen — causing the "loads twice" bug.
 
-const withLayout = (Screen: any, options?: { showAd?: boolean; padTop?: boolean }) => (props: any) => (
-  <StackLayout showAd={options?.showAd} padTop={options?.padTop}>
+const withLayout = (Screen: any, options?: { showAd?: boolean; padTop?: boolean; guestTitle?: string }) => (props: any) => (
+  <StackLayout showAd={options?.showAd} padTop={options?.padTop} guestTitle={options?.guestTitle}>
     <Screen {...props} />
   </StackLayout>
 );
@@ -136,8 +136,8 @@ const SubcategoryDetailScreen = withLayout(SubcategoryDetail);
 const MessagingScreen      = withLayout(Messaging);
 const MyPromotionsScreen   = withLayout(MyPromotions);
 const VoucherDetailScreen  = withLayout(VoucherDetail);
-const MyVouchersScreen     = withLayout(MyVouchers);
-const MyCreatedVouchersScreen = withLayout(MyCreatedVouchers);
+const MyVouchersScreen     = withLayout(MyVouchers, { guestTitle: "My Vouchers" });
+const MyCreatedVouchersScreen = withLayout(MyCreatedVouchers, { guestTitle: "My Created Vouchers" });
 const VoucherScannerScreen = withLayout(VoucherScanner);
 const AdsScreen            = withLayout(Ads);
 const AdCreateScreen       = withLayout(AdCreate);
@@ -149,19 +149,19 @@ const UnifiedScannerScreen = withLayout(UnifiedScanner);
 const EventCreateScreen    = withLayout(EventCreate);
 const VoucherCreateScreen  = withLayout(VoucherCreate);
 const PublicCardScreen     = withLayout(PublicCard);
-const MyPassesScreen       = withLayout(MyPasses);
-const ProfileScreen        = withLayout(Profile);
+const MyPassesScreen       = withLayout(MyPasses, { guestTitle: "My Passes" });
+const ProfileScreen        = withLayout(Profile, { guestTitle: "Profile" });
 const ChooseListingScreen  = withLayout(ChooseListingType);
-const DashboardScreen      = withLayout(Dashboard);
+const DashboardScreen      = withLayout(Dashboard, { guestTitle: "Dashboard" });
 const BusinessAnalyticsScreen = withLayout(BusinessAnalytics);
 const SubscriptionScreen   = withLayout(Subscription);
-const NotificationsScreen  = withLayout(Notifications);
-const BusinessDashboardScreen = withLayout(BusinessDashboard);
+const NotificationsScreen  = withLayout(Notifications, { guestTitle: "Notifications" });
+const BusinessDashboardScreen = withLayout(BusinessDashboard, { guestTitle: "Business Dashboard" });
 const BusinessSelectorWrapped = withLayout(BusinessSelectorScreen);
-const AdminDashboardScreen = withLayout(AdminDashboard);
-const EditProfileScreen    = withLayout(EditProfile);
-const PaymentMethodsScreen = withLayout(PaymentMethods);
-const PrivacySecurityScreen = withLayout(PrivacySecurity);
+const AdminDashboardScreen = withLayout(AdminDashboard, { guestTitle: "Admin Panel" });
+const EditProfileScreen    = withLayout(EditProfile, { guestTitle: "Settings" });
+const PaymentMethodsScreen = withLayout(PaymentMethods, { guestTitle: "Payments" });
+const PrivacySecurityScreen = withLayout(PrivacySecurity, { guestTitle: "Privacy & Security" });
 const ReferAndEarnScreen   = withLayout(ReferAndEarn);
 const ReferralHistoryScreen = withLayout(ReferralHistory);
 const EarningsHistoryScreen = withLayout(EarningsHistory);
@@ -179,7 +179,7 @@ const MyEventsScreen = withLayout(MyEvents);
 const EventAnalyticsScreen = withLayout(EventAnalytics);
 const SupportScreen        = withLayout(Support);
 const NearbyBusinessesScreen = withLayout(NearbyBusinesses);
-const LoyaltyPointsScreen  = withLayout(LoyaltyPoints);
+const LoyaltyPointsScreen  = withLayout(LoyaltyPoints, { guestTitle: "Loyalty Points" });
 const CreditsScreenWrapped = withLayout(CreditsScreen);
 const TransferCreditsWrapped = withLayout(TransferCreditsScreen);
 const CreditsHistoryWrapped = withLayout(CreditsHistoryScreen);

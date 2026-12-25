@@ -11,6 +11,7 @@ import {
   ScrollView,
   Text,
   TextInput,
+  KeyboardAvoidingView,
   View,
 } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
@@ -142,12 +143,35 @@ function extractSharedCardId(cardData: Record<string, any> | null): string | nul
   return `card-${normalized}`;
 }
 
-const GroupsTab = () => {
+const matches = (query: string, ...fields: (string | null | undefined)[]) => {
+  const q = query.trim().toLowerCase();
+  return !q || fields.some((f) => (f || "").toLowerCase().includes(q));
+};
+
+const MessagesTitle = () => {
   const navigation = useNavigation<any>();
-  const { data: groups = [], isLoading } = useGetGroupsQuery(undefined, {
+  const iconColor = useIconColor();
+  return (
+    <View className="mb-3 flex-row items-center gap-3">
+      <Pressable
+        onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home"))}
+        hitSlop={12}
+        accessibilityLabel="Go back"
+      >
+        <ArrowLeft size={22} color={iconColor} />
+      </Pressable>
+      <Text className="text-xl font-bold text-foreground">Messages</Text>
+    </View>
+  );
+};
+
+const GroupsTab = ({ search }: { search: string }) => {
+  const navigation = useNavigation<any>();
+  const { data: allGroups = [], isLoading } = useGetGroupsQuery(undefined, {
     pollingInterval: 5000,
     refetchOnMountOrArgChange: true,
   });
+  const groups = allGroups.filter((g) => matches(search, g.name));
 
   if (isLoading) {
     return (
@@ -163,7 +187,7 @@ const GroupsTab = () => {
         <View className="mb-6 h-24 w-24 items-center justify-center rounded-3xl bg-muted">
           <MessageCircle size={28} color="#6a7181" />
         </View>
-        <Text className="text-lg font-bold text-foreground">No groups yet</Text>
+        <Text className="text-lg font-bold text-foreground">{search.trim() ? "No matching groups" : "No groups yet"}</Text>
         <Text className="mt-2 text-center text-sm text-muted-foreground">
           Create a group from your card to share with multiple people at once
         </Text>
@@ -218,7 +242,7 @@ const GroupsTab = () => {
   );
 };
 
-const SentReceivedCards = ({ tab }: { tab: string }) => {
+const SentReceivedCards = ({ tab, search }: { tab: string; search: string }) => {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
   const [sentCards, setSentCards] = useState<SentCardRecord[]>([]);
@@ -256,8 +280,12 @@ const SentReceivedCards = ({ tab }: { tab: string }) => {
     refetchOnMountOrArgChange: true, // refetch each time the tab is opened
   });
   const myUserId = String(user?.id ?? "");
-  const receivedCards = sharedCards.filter((s: any) => s.recipient_id === myUserId);
-  const sentIndividualCards = sharedCards.filter((s: any) => s.sender_id === myUserId);
+  const receivedCards = sharedCards.filter(
+    (s: any) => s.recipient_id === myUserId && matches(search, s.sender_name, s.card_title),
+  );
+  const sentIndividualCards = sharedCards.filter(
+    (s: any) => s.sender_id === myUserId && matches(search, s.recipient_name, s.card_title),
+  );
 
   useEffect(() => {
     if (tab === "Sent" && FEATURES.BULK_SEND) getBulkSentCards().then(setSentCards);
@@ -373,6 +401,16 @@ const SentReceivedCards = ({ tab }: { tab: string }) => {
             </View>
           )}
         </>
+      )}
+
+      {!FEATURES.BULK_SEND && !sharedLoading && sentIndividualCards.length === 0 && (
+        <View className="items-center py-12">
+          <Text className="text-4xl mb-3">📤</Text>
+          <Text className="text-sm font-semibold text-foreground">No cards sent yet</Text>
+          <Text className="text-xs text-muted-foreground text-center mt-1 max-w-[220px]">
+            Cards you share within the app will appear here.
+          </Text>
+        </View>
       )}
 
       {/* Bulk-sent cards — gated by BULK_SEND feature flag */}
@@ -716,6 +754,7 @@ const Messaging = () => {
   const [messageInput, setMessageInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [showStartChatModal, setShowStartChatModal] = useState(false);
+  const [search, setSearch] = useState("");
   const [optimisticMessages, setOptimisticMessages] = useState<DbMessage[]>([]);
   const lastHideAdBarRef = useRef<boolean | null>(null);
 
@@ -900,7 +939,7 @@ const Messaging = () => {
       <View className="flex-1 bg-background">
         <View className="border-b border-border bg-card">
           <View className="px-4 pt-4 pb-0">
-            <Text className="mb-3 text-xl font-bold text-foreground">Messages</Text>
+            <MessagesTitle />
             <View className="flex-row">
               {tabs.map((tab) => (
                 <Pressable key={tab} className="flex-1 pb-3">
@@ -986,7 +1025,7 @@ const Messaging = () => {
 
   if (selectedConv) {
     return (
-      <View className="flex-1 bg-background">
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }} className="bg-background">
         <View className="flex-row items-center gap-3 border-b border-border bg-card px-4 py-3">
           <Pressable onPress={() => setSelectedConv(null)}>
             <ArrowLeft size={20} color={iconColor} />
@@ -1123,17 +1162,19 @@ const Messaging = () => {
           </View>
         </View>
 
-      </View>
+      </KeyboardAvoidingView>
     );
   }
 
-  const displayConversations = conversations.length > 0 ? conversations : [];
+  const displayConversations = conversations.filter((c) =>
+    matches(search, c.business_name, c.last_message_preview),
+  );
 
   return (
     <View className="flex-1 bg-background">
       <View className="border-b border-border bg-card">
         <View className="px-4 pt-4 pb-0">
-          <Text className="mb-3 text-xl font-bold text-foreground">Messages</Text>
+          <MessagesTitle />
           <View className="flex-row">
             {tabs.map((tab) => (
               <Pressable
@@ -1156,6 +1197,8 @@ const Messaging = () => {
       <View style={{ flex: 1 }} {...tabSwipeResponder.panHandlers}>
       <View className="px-4 pt-3">
         <TextInput
+          value={search}
+          onChangeText={setSearch}
           placeholder="Search conversations..."
           className="w-full rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-sm text-foreground"
           placeholderTextColor="#6a7181"
@@ -1163,15 +1206,15 @@ const Messaging = () => {
       </View>
 
       {activeTab === "Sent" || activeTab === "Received" ? (
-        <SentReceivedCards tab={activeTab} />
+        <SentReceivedCards tab={activeTab} search={search} />
       ) : activeTab === "Groups" ? (
-        <GroupsTab />
+        <GroupsTab search={search} />
       ) : displayConversations.length === 0 ? (
         <View className="flex-1 items-center justify-center px-6 pt-24">
           <View className="mb-6 h-24 w-24 items-center justify-center rounded-3xl bg-muted">
             <MessageCircle size={28} color="#6a7181" />
           </View>
-          <Text className="text-lg font-bold text-foreground">No conversations yet</Text>
+          <Text className="text-lg font-bold text-foreground">{search.trim() ? "No matching chats" : "No conversations yet"}</Text>
           <Text className="mt-2 text-center text-sm text-muted-foreground">
             Start a conversation by messaging a business from their detail page
           </Text>
