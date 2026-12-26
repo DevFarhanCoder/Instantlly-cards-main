@@ -17,6 +17,7 @@ import {
   View,
 } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
@@ -480,6 +481,7 @@ export default function GroupChat() {
   const [showCardPicker, setShowCardPicker] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const flatRef = useRef<FlatList>(null);
+  const insets = useSafeAreaInsets();
 
   const { data: detail } = useGetGroupDetailQuery(groupId, { pollingInterval: 10000 });
   const { data, isLoading, refetch: refetchMessages } = useGetGroupMessagesQuery({ groupId }, { pollingInterval: 1500 });
@@ -608,6 +610,8 @@ export default function GroupChat() {
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* The screen starts below the status bar, which KeyboardAvoidingView can't see. */}
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={{ flex: 1 }}>
       {/* Header */}
       <Pressable style={styles.header} onPress={() => setShowInfo(true)}>
         <Pressable onPress={() => navigation.goBack()} hitSlop={8} style={styles.backBtn}>
@@ -656,10 +660,6 @@ export default function GroupChat() {
       )}
 
       {/* Input row */}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={90}
-      >
         <View style={styles.inputRow}>
           {/* Image picker */}
           <Pressable onPress={handlePickImage} hitSlop={6} style={styles.attachBtn} disabled={uploadingImage}>

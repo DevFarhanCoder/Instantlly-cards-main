@@ -12,9 +12,11 @@ import {
   Text,
   TextInput,
   KeyboardAvoidingView,
+  BackHandler,
   View,
 } from "react-native";
-import { useNavigation, useRoute } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowLeft,
   Bell,
@@ -758,6 +760,19 @@ const Messaging = () => {
   const [search, setSearch] = useState("");
   const [optimisticMessages, setOptimisticMessages] = useState<DbMessage[]>([]);
   const lastHideAdBarRef = useRef<boolean | null>(null);
+  const insets = useSafeAreaInsets();
+
+  // An open conversation isn't a separate route, so Android back has to close it here.
+  useFocusEffect(
+    useCallback(() => {
+      if (!selectedConv) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        setSelectedConv(null);
+        return true;
+      });
+      return () => sub.remove();
+    }, [selectedConv])
+  );
 
   const scrollRef = useRef<ScrollView>(null);
   const callIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -1026,7 +1041,13 @@ const Messaging = () => {
 
   if (selectedConv) {
     return (
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }} className="bg-background">
+      <KeyboardAvoidingView
+        behavior="padding"
+        // The screen starts below the status bar, which KeyboardAvoidingView can't see.
+        keyboardVerticalOffset={insets.top}
+        style={{ flex: 1 }}
+        className="bg-background"
+      >
         <View className="flex-row items-center gap-3 border-b border-border bg-card px-4 py-3">
           <Pressable onPress={() => setSelectedConv(null)}>
             <ArrowLeft size={20} color={iconColor} />
@@ -1061,6 +1082,7 @@ const Messaging = () => {
           className="flex-1 px-4 py-4"
           contentContainerStyle={{ paddingBottom: 16, gap: 12 }}
           onContentSizeChange={scrollToBottom}
+          onLayout={scrollToBottom}
         >
           {combinedMessages.map((msg) => {
             const isMe = msg.sender_type === "user";
