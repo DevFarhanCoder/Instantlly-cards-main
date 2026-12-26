@@ -45,6 +45,7 @@ import type { CategoryTreeNode } from "../store/api/categoriesApi";
 import { useAuth } from "../hooks/useAuth";
 import { useBusinessCards } from "../hooks/useBusinessCards";
 import { useUploadImageMutation, useGetMyCardsQuery } from "../store/api/businessCardsApi";
+import { businessImages } from "../hooks/useDirectoryCards";
 import { toast } from "../lib/toast";
 import { cn } from "../lib/utils";
 import { colors } from "../theme/colors";
@@ -58,6 +59,8 @@ const STEPS = [
   { key: "social", label: "Social", icon: Share2, num: 5 },
   { key: "additional", label: "SEO", icon: Search, num: 6 },
 ];
+
+const MAX_BUSINESS_IMAGES = 5;
 
 const inputClass = "rounded-xl bg-muted/50 border-0 text-base h-14 px-4";
 const errorInputClass = "rounded-xl bg-muted/50 border border-destructive text-base h-14 px-4";
@@ -518,7 +521,7 @@ const CardCreate = () => {
   const isEdit = !!cardId;
   const [showForm, setShowForm] = useState(false);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
-  const [businessPhotoUri, setBusinessPhotoUri] = useState<string | null>(null);
+  const [businessPhotos, setBusinessPhotos] = useState<string[]>([]);
 
   const [form, setForm] = useState({
     fullName: "",
@@ -612,7 +615,8 @@ const CardCreate = () => {
       serviceMode: (card as any).service_mode || "visit",
     });
     if (card.logo_url) setProfilePhotoUri(card.logo_url);
-    if ((card as any).company_photo) setBusinessPhotoUri((card as any).company_photo);
+    const savedPhotos = businessImages(card as any);
+    if (savedPhotos.length) setBusinessPhotos(savedPhotos);
     // Restore country codes
     if ((card as any).personal_country_code) setPhoneCountry((card as any).personal_country_code);
     if ((card as any).company_country_code) setCompanyPhoneCountry((card as any).company_country_code);
@@ -637,6 +641,24 @@ const CardCreate = () => {
     });
     if (!result.canceled && result.assets[0]) {
       onPick(result.assets[0].uri);
+    }
+  };
+
+  const pickBusinessPhotos = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      toast.error("Permission to access photos is required");
+      return;
+    }
+    // Cropping isn't available together with multiple selection.
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: true,
+      selectionLimit: MAX_BUSINESS_IMAGES - businessPhotos.length,
+      quality: 0.7,
+    });
+    if (!result.canceled) {
+      setBusinessPhotos((prev) => [...prev, ...result.assets.map((a) => a.uri)].slice(0, MAX_BUSINESS_IMAGES));
     }
   };
 
@@ -800,12 +822,14 @@ const CardCreate = () => {
     }
 
     let profilePhotoUrl: string | null;
-    let businessPhotoUrl: string | null;
+    const businessPhotoUrls: string[] = [];
     try {
       setUploading(true);
       // One at a time: the server names uploads by timestamp.
       profilePhotoUrl = await uploadPhoto(profilePhotoUri);
-      businessPhotoUrl = await uploadPhoto(businessPhotoUri);
+      for (const uri of businessPhotos) {
+        businessPhotoUrls.push((await uploadPhoto(uri))!);
+      }
     } catch {
       // Saving now would overwrite the existing images with nothing.
       toast.error("Image upload failed. Please try again.");
@@ -843,7 +867,8 @@ const CardCreate = () => {
       company_address: form.companyAddress || null,
       company_maps_link: form.companyMapsLink || null,
       logo_url: profilePhotoUrl || null,
-      company_photo: businessPhotoUrl || null,
+      company_photos: businessPhotoUrls,
+      company_photo: businessPhotoUrls[0] ?? null,
       description: form.description || null,
       business_hours: form.businessHours || null,
       category: form.category || null,
@@ -1352,37 +1377,40 @@ const CardCreate = () => {
           isComplete={sectionComplete.business}
         >
           <View style={{ gap: 6 }}>
-            <Label className={labelClass}>Business Image</Label>
+            <Label className={labelClass}>Business Images</Label>
             <Text className="text-xs text-muted-foreground">
-              Photo of your shop, office or products (optional)
+              Up to {MAX_BUSINESS_IMAGES} photos of your shop, office or products. The first one is used when sharing.
             </Text>
-            {businessPhotoUri ? (
-              <Image
-                source={{ uri: businessPhotoUri }}
-                style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12 }}
-                resizeMode="contain"
-              />
+            {businessPhotos.length > 0 ? (
+              <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+                {businessPhotos.map((uri, index) => (
+                  <View key={`${uri}-${index}`} style={{ width: "31%", aspectRatio: 1 }}>
+                    <Image source={{ uri }} style={{ width: "100%", height: "100%", borderRadius: 12 }} resizeMode="cover" />
+                    <Pressable
+                      onPress={() => setBusinessPhotos((prev) => prev.filter((_, i) => i !== index))}
+                      accessibilityLabel={`Remove business image ${index + 1}`}
+                      hitSlop={8}
+                      style={{ position: "absolute", top: 4, right: 4, borderRadius: 12, padding: 4, backgroundColor: "rgba(0,0,0,0.6)" }}
+                    >
+                      <X size={14} color="#ffffff" />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
             ) : null}
-            <View className="flex-row gap-2">
+            {businessPhotos.length < MAX_BUSINESS_IMAGES ? (
               <Pressable
-                onPress={() => pickPhoto(setBusinessPhotoUri)}
-                className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-primary/10 py-3 px-4"
+                onPress={pickBusinessPhotos}
+                className="flex-row items-center justify-center gap-2 rounded-xl bg-primary/10 py-3 px-4"
               >
                 <Camera size={16} color="#2563eb" />
                 <Text className="text-sm font-medium text-primary">
-                  {businessPhotoUri ? "Change Image" : "Upload Business Image"}
+                  {businessPhotos.length
+                    ? `Add More Images (${businessPhotos.length}/${MAX_BUSINESS_IMAGES})`
+                    : "Upload Business Images"}
                 </Text>
               </Pressable>
-              {businessPhotoUri ? (
-                <Pressable
-                  onPress={() => setBusinessPhotoUri(null)}
-                  accessibilityLabel="Remove business image"
-                  className="items-center justify-center rounded-xl bg-muted/50 px-4"
-                >
-                  <X size={18} color="#ef4444" />
-                </Pressable>
-              ) : null}
-            </View>
+            ) : null}
           </View>
           <View style={{ gap: 6 }}>
             <Label className={labelClass}>Company Name</Label>

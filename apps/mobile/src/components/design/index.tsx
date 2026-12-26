@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { ArrowLeft, ChevronRight, Search, X } from "lucide-react-native";
 import { useColors } from "../../theme/colors";
+import { useResponsive } from "../../theme/responsive";
 
 /**
  * Pressable with instant visual feedback, so every tap feels acknowledged.
@@ -314,6 +315,32 @@ export function ChatAvatar({ value, size = 48 }: { value?: string | null; size?:
   return <Avatar uri={isImage ? value : null} fallback={!isImage && value && value.length <= 8 ? value : "📇"} size={size} />;
 }
 
+/** A card's business photos: one fills the width, several scroll sideways. */
+export function BusinessImages({ urls, onPress }: { urls: string[]; onPress?: (url: string) => void }) {
+  const { contentWidth } = useResponsive();
+  if (!urls?.length) return null;
+  const width = urls.length === 1 ? "100%" : Math.round((contentWidth - 32) * 0.82);
+  const tiles = urls.map((uri, index) => {
+    const image = <Image source={{ uri }} style={styles.businessImage} resizeMode="cover" />;
+    return onPress ? (
+      <Tap key={`${uri}-${index}`} style={{ width }} onPress={() => onPress(uri)} accessibilityLabel={`View business image ${index + 1}`}>
+        {image}
+      </Tap>
+    ) : (
+      <View key={`${uri}-${index}`} style={{ width }}>
+        {image}
+      </View>
+    );
+  });
+  return urls.length === 1 ? (
+    <View>{tiles}</View>
+  ) : (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }}>
+      {tiles}
+    </ScrollView>
+  );
+}
+
 /** A full-width row used in menus and settings-style lists. */
 export function ListRow({
   icon: Icon,
@@ -351,6 +378,7 @@ export const surface = (colors: ReturnType<typeof useColors>): ViewStyle => ({
 });
 
 const styles = StyleSheet.create({
+  businessImage: { width: "100%", aspectRatio: 16 / 9, borderRadius: 12 },
   pressed: { opacity: 0.65 },
   badge: {
     position: "absolute",

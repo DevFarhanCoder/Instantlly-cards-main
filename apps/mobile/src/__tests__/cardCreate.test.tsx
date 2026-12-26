@@ -276,32 +276,44 @@ describe("CardCreate — Business Image", () => {
     global.FormData = realFormData;
   });
 
-  const addBusinessImage = async (screen: ReturnType<typeof renderCardCreate>) => {
+  const addBusinessImages = async (screen: ReturnType<typeof renderCardCreate>, count: number) => {
     const picker = require("expo-image-picker");
     picker.requestMediaLibraryPermissionsAsync.mockResolvedValueOnce({ status: "granted" });
-    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri: "file:///shop.jpg" }] });
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: Array.from({ length: count }, (_, i) => ({ uri: `file:///shop${i}.jpg` })),
+    });
     fireEvent.changeText(screen.getByPlaceholderText("Enter your full name"), "John Doe");
     fireEvent.changeText(screen.getByPlaceholderText("Enter mobile number"), "9876543210");
     fireEvent.press(screen.getByText("Business"));
-    fireEvent.press(screen.getByText("Upload Business Image"));
-    await waitFor(() => expect(screen.getByText("Change Image")).toBeTruthy());
+    fireEvent.press(screen.getByText("Upload Business Images"));
+    await waitFor(() => expect(screen.getByLabelText("Remove business image 1")).toBeTruthy());
   };
 
-  it("uploads the image and saves it as company_photo", async () => {
+  it("uploads up to five images and saves them, the first one also as company_photo", async () => {
+    for (let i = 0; i < 5; i++) {
+      mockUpload.mockReturnValueOnce({ unwrap: () => Promise.resolve({ url: `https://cdn.example.com/${i}.jpg` }) });
+    }
     const screen = renderCardCreate();
-    await addBusinessImage(screen);
+    await addBusinessImages(screen, 6);
+    expect(screen.queryByText(/Add More Images/)).toBeNull();
+    fireEvent.press(screen.getByLabelText("Remove business image 2"));
+    expect(screen.getByText("Add More Images (4/5)")).toBeTruthy();
     fireEvent.press(screen.getByText("Create Card"));
     await waitFor(() =>
       expect(mockCreateCard.mutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({ company_photo: "https://cdn.example.com/logo.png", logo_url: null }),
+        expect.objectContaining({
+          company_photos: [0, 1, 2, 3].map((i) => `https://cdn.example.com/${i}.jpg`),
+          company_photo: "https://cdn.example.com/0.jpg",
+        }),
       ),
     );
   });
 
-  it("does not save the card when the upload fails", async () => {
+  it("does not save the card when an upload fails", async () => {
     mockUpload.mockReturnValueOnce({ unwrap: () => Promise.reject(new Error("offline")) });
     const screen = renderCardCreate();
-    await addBusinessImage(screen);
+    await addBusinessImages(screen, 2);
     fireEvent.press(screen.getByText("Create Card"));
     await waitFor(() => expect(require("../lib/toast").toast.error).toHaveBeenCalled());
     expect(mockUpload).toHaveBeenCalled();

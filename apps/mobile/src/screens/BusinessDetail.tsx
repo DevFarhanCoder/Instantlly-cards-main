@@ -30,6 +30,7 @@ import * as ImagePicker from "expo-image-picker";
 import QRCode from "react-native-qrcode-svg";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
+import { BusinessImages } from "../components/design";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Textarea } from "../components/ui/textarea";
 import BookAppointmentModal from "../components/BookAppointmentModal";
@@ -308,14 +309,10 @@ const BusinessDetail = () => {
           </View>
         </View>
 
-        {card.company_photo && (
-          <Pressable onPress={() => setLightboxImage(card.company_photo)} accessibilityLabel="View business image" className="mt-4">
-            <Image
-              source={{ uri: card.company_photo }}
-              style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12 }}
-              resizeMode="contain"
-            />
-          </Pressable>
+        {!!card.business_images?.length && (
+          <View className="mt-4">
+            <BusinessImages urls={card.business_images} onPress={setLightboxImage} />
+          </View>
         )}
 
         {card.description && (

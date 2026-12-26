@@ -17,7 +17,7 @@ export interface DirectoryCard {
   company_name: string | null;
   job_title: string | null;
   logo_url: string | null;
-  company_photo: string | null;
+  business_images: string[];
   description: string | null;
   category: string | null;
   services: string[];
@@ -49,6 +49,10 @@ export interface DirectoryCard {
   created_at: string;
   distance_km?: number;
 }
+
+/** A card's business images; older cards only have the single company_photo. */
+export const businessImages = (card: any): string[] =>
+  card?.company_photos?.length ? card.company_photos : card?.company_photo ? [card.company_photo] : [];
 
 const formatAddress = (promo: any, fallback?: string | null) => {
   if (fallback) return fallback;
@@ -98,7 +102,7 @@ const mapPromotionToDirectoryCard = (promo: any): DirectoryCard => {
     company_name: promo.business_name ?? card?.company_name ?? null,
     job_title: card?.job_title ?? null,
     logo_url: card?.logo_url ?? null,
-    company_photo: card?.company_photo ?? null,
+    business_images: businessImages(card),
     description: promo.description ?? card?.description ?? null,
     category,
     services: card?.services ?? [],
@@ -145,7 +149,7 @@ const mapCardToDirectoryCard = (card: any): DirectoryCard => ({
   company_name: card.company_name ?? null,
   job_title: card.job_title ?? null,
   logo_url: card.logo_url ?? null,
-  company_photo: card.company_photo ?? null,
+  business_images: businessImages(card),
   description: card.description ?? null,
   category: card.category ?? null,
   services: card.services ?? [],

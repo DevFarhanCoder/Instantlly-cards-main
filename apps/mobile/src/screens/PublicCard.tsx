@@ -14,6 +14,7 @@ import {
 } from "lucide-react-native";
 import QRCode from "react-native-qrcode-svg";
 import { Badge } from "../components/ui/badge";
+import { BusinessImages } from "../components/design";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import ShareCardModal from "../components/ShareCardModal";
@@ -122,13 +123,7 @@ const PublicCard = () => {
           </View>
         </View>
 
-        {card.company_photo && (
-          <Image
-            source={{ uri: card.company_photo }}
-            style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12 }}
-            resizeMode="contain"
-          />
-        )}
+        <BusinessImages urls={card.business_images} />
 
         {card.description && (
           <Text className="text-sm text-muted-foreground">{card.description}</Text>
