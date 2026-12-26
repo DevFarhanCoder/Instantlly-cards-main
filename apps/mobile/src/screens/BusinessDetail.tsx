@@ -308,6 +308,16 @@ const BusinessDetail = () => {
           </View>
         </View>
 
+        {card.company_photo && (
+          <Pressable onPress={() => setLightboxImage(card.company_photo)} accessibilityLabel="View business image" className="mt-4">
+            <Image
+              source={{ uri: card.company_photo }}
+              style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12 }}
+              resizeMode="contain"
+            />
+          </Pressable>
+        )}
+
         {card.description && (
           <Text className="text-sm text-muted-foreground mt-3">{card.description}</Text>
         )}

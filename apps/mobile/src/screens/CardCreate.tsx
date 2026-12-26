@@ -518,6 +518,7 @@ const CardCreate = () => {
   const isEdit = !!cardId;
   const [showForm, setShowForm] = useState(false);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
+  const [businessPhotoUri, setBusinessPhotoUri] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     fullName: "",
@@ -611,6 +612,7 @@ const CardCreate = () => {
       serviceMode: (card as any).service_mode || "visit",
     });
     if (card.logo_url) setProfilePhotoUri(card.logo_url);
+    if ((card as any).company_photo) setBusinessPhotoUri((card as any).company_photo);
     // Restore country codes
     if ((card as any).personal_country_code) setPhoneCountry((card as any).personal_country_code);
     if ((card as any).company_country_code) setCompanyPhoneCountry((card as any).company_country_code);
@@ -620,7 +622,7 @@ const CardCreate = () => {
     setForm((prev) => ({ ...prev, [field]: value }));
   }, []);
 
-  const pickProfilePhoto = async () => {
+  const pickPhoto = async (onPick: (uri: string) => void) => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") {
       toast.error("Permission to access photos is required");
@@ -634,26 +636,17 @@ const CardCreate = () => {
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0]) {
-      setProfilePhotoUri(result.assets[0].uri);
+      onPick(result.assets[0].uri);
     }
   };
 
-  const uploadProfilePhoto = async (): Promise<string | null> => {
-    if (!profilePhotoUri || profilePhotoUri.startsWith("http")) return profilePhotoUri;
-    try {
-      setUploading(true);
-      const uri = profilePhotoUri;
-      const ext = uri.split(".").pop() || "jpg";
-      const formData = new FormData();
-      formData.append("file", { uri, name: `profile.${ext}`, type: `image/${ext}` } as any);
-      const result = await uploadImage(formData).unwrap();
-      return result.url;
-    } catch {
-      toast.error("Profile photo upload failed");
-      return null;
-    } finally {
-      setUploading(false);
-    }
+  const uploadPhoto = async (uri: string | null): Promise<string | null> => {
+    if (!uri || uri.startsWith("http")) return uri;
+    const ext = uri.split(".").pop() || "jpg";
+    const formData = new FormData();
+    formData.append("file", { uri, name: `photo.${ext}`, type: `image/${ext}` } as any);
+    const result = await uploadImage(formData).unwrap();
+    return result.url;
   };
 
   const formatDateInput = (text: string): string => {
@@ -806,7 +799,20 @@ const CardCreate = () => {
       return;
     }
 
-    const profilePhotoUrl = await uploadProfilePhoto();
+    let profilePhotoUrl: string | null;
+    let businessPhotoUrl: string | null;
+    try {
+      setUploading(true);
+      // One at a time: the server names uploads by timestamp.
+      profilePhotoUrl = await uploadPhoto(profilePhotoUri);
+      businessPhotoUrl = await uploadPhoto(businessPhotoUri);
+    } catch {
+      // Saving now would overwrite the existing images with nothing.
+      toast.error("Image upload failed. Please try again.");
+      return;
+    } finally {
+      setUploading(false);
+    }
 
     // Convert DD/MM/YYYY to ISO date for DateTime fields
     const parseDate = (str: string): string | null => {
@@ -837,6 +843,7 @@ const CardCreate = () => {
       company_address: form.companyAddress || null,
       company_maps_link: form.companyMapsLink || null,
       logo_url: profilePhotoUrl || null,
+      company_photo: businessPhotoUrl || null,
       description: form.description || null,
       business_hours: form.businessHours || null,
       category: form.category || null,
@@ -1144,7 +1151,7 @@ const CardCreate = () => {
               </View>
               <View className="flex-1 gap-2">
                 <Pressable
-                  onPress={pickProfilePhoto}
+                  onPress={() => pickPhoto(setProfilePhotoUri)}
                   className="flex-row items-center justify-center gap-2 rounded-xl bg-primary/10 py-3 px-4"
                 >
                   <Camera size={16} color="#2563eb" />
@@ -1344,6 +1351,39 @@ const CardCreate = () => {
           stepNum={2}
           isComplete={sectionComplete.business}
         >
+          <View style={{ gap: 6 }}>
+            <Label className={labelClass}>Business Image</Label>
+            <Text className="text-xs text-muted-foreground">
+              Photo of your shop, office or products (optional)
+            </Text>
+            {businessPhotoUri ? (
+              <Image
+                source={{ uri: businessPhotoUri }}
+                style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12 }}
+                resizeMode="contain"
+              />
+            ) : null}
+            <View className="flex-row gap-2">
+              <Pressable
+                onPress={() => pickPhoto(setBusinessPhotoUri)}
+                className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-primary/10 py-3 px-4"
+              >
+                <Camera size={16} color="#2563eb" />
+                <Text className="text-sm font-medium text-primary">
+                  {businessPhotoUri ? "Change Image" : "Upload Business Image"}
+                </Text>
+              </Pressable>
+              {businessPhotoUri ? (
+                <Pressable
+                  onPress={() => setBusinessPhotoUri(null)}
+                  accessibilityLabel="Remove business image"
+                  className="items-center justify-center rounded-xl bg-muted/50 px-4"
+                >
+                  <X size={18} color="#ef4444" />
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
           <View style={{ gap: 6 }}>
             <Label className={labelClass}>Company Name</Label>
             <Input

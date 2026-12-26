@@ -48,8 +48,10 @@ jest.mock("../store/api/categoriesApi", () => ({
   }),
 }));
 
+const mockUpload = jest.fn().mockReturnValue({ unwrap: () => Promise.resolve({ url: "https://cdn.example.com/logo.png" }) });
+
 jest.mock("../store/api/businessCardsApi", () => ({
-  useUploadImageMutation: () => [jest.fn().mockReturnValue({ unwrap: () => Promise.resolve({ url: "https://cdn.example.com/logo.png" }) })],
+  useUploadImageMutation: () => [mockUpload],
   useGetMyCardsQuery: () => ({ data: [], isLoading: false }),
 }));
 
@@ -261,6 +263,49 @@ describe("CardCreate — Submit Button", () => {
     await waitFor(() => {
       expect(mockCreateCard.mutateAsync).toHaveBeenCalled();
     });
+  });
+});
+
+describe("CardCreate — Business Image", () => {
+  // The test environment's FormData can't take React Native's { uri, name, type } file objects.
+  const realFormData = global.FormData;
+  beforeAll(() => {
+    global.FormData = class { append() {} } as any;
+  });
+  afterAll(() => {
+    global.FormData = realFormData;
+  });
+
+  const addBusinessImage = async (screen: ReturnType<typeof renderCardCreate>) => {
+    const picker = require("expo-image-picker");
+    picker.requestMediaLibraryPermissionsAsync.mockResolvedValueOnce({ status: "granted" });
+    picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: false, assets: [{ uri: "file:///shop.jpg" }] });
+    fireEvent.changeText(screen.getByPlaceholderText("Enter your full name"), "John Doe");
+    fireEvent.changeText(screen.getByPlaceholderText("Enter mobile number"), "9876543210");
+    fireEvent.press(screen.getByText("Business"));
+    fireEvent.press(screen.getByText("Upload Business Image"));
+    await waitFor(() => expect(screen.getByText("Change Image")).toBeTruthy());
+  };
+
+  it("uploads the image and saves it as company_photo", async () => {
+    const screen = renderCardCreate();
+    await addBusinessImage(screen);
+    fireEvent.press(screen.getByText("Create Card"));
+    await waitFor(() =>
+      expect(mockCreateCard.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ company_photo: "https://cdn.example.com/logo.png", logo_url: null }),
+      ),
+    );
+  });
+
+  it("does not save the card when the upload fails", async () => {
+    mockUpload.mockReturnValueOnce({ unwrap: () => Promise.reject(new Error("offline")) });
+    const screen = renderCardCreate();
+    await addBusinessImage(screen);
+    fireEvent.press(screen.getByText("Create Card"));
+    await waitFor(() => expect(require("../lib/toast").toast.error).toHaveBeenCalled());
+    expect(mockUpload).toHaveBeenCalled();
+    expect(mockCreateCard.mutateAsync).not.toHaveBeenCalled();
   });
 });
 

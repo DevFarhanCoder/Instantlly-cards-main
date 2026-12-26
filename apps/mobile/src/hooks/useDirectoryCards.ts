@@ -17,6 +17,7 @@ export interface DirectoryCard {
   company_name: string | null;
   job_title: string | null;
   logo_url: string | null;
+  company_photo: string | null;
   description: string | null;
   category: string | null;
   services: string[];
@@ -97,6 +98,7 @@ const mapPromotionToDirectoryCard = (promo: any): DirectoryCard => {
     company_name: promo.business_name ?? card?.company_name ?? null,
     job_title: card?.job_title ?? null,
     logo_url: card?.logo_url ?? null,
+    company_photo: card?.company_photo ?? null,
     description: promo.description ?? card?.description ?? null,
     category,
     services: card?.services ?? [],
@@ -143,6 +145,7 @@ const mapCardToDirectoryCard = (card: any): DirectoryCard => ({
   company_name: card.company_name ?? null,
   job_title: card.job_title ?? null,
   logo_url: card.logo_url ?? null,
+  company_photo: card.company_photo ?? null,
   description: card.description ?? null,
   category: card.category ?? null,
   services: card.services ?? [],

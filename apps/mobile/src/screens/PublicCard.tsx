@@ -122,6 +122,14 @@ const PublicCard = () => {
           </View>
         </View>
 
+        {card.company_photo && (
+          <Image
+            source={{ uri: card.company_photo }}
+            style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: 12 }}
+            resizeMode="contain"
+          />
+        )}
+
         {card.description && (
           <Text className="text-sm text-muted-foreground">{card.description}</Text>
         )}
