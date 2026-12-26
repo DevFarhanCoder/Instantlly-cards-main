@@ -1,7 +1,7 @@
 import { Image, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Bell, Menu, MessageCircle, QrCode } from "lucide-react-native";
+import { Menu, MessageCircle, QrCode } from "lucide-react-native";
 import BrandLockup from "../BrandLockup";
 import { IconButton, Tap } from "../design";
 import { useUnreadCounts } from "../../hooks/useUnreadCounts";
@@ -15,7 +15,7 @@ export default function MainHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { isSmall, width } = useResponsive();
-  const { notifications, chats } = useUnreadCounts();
+  const { chats } = useUnreadCounts();
   const buttonSize = isSmall ? 36 : 40;
 
   return (
@@ -34,13 +34,6 @@ export default function MainHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
           <BrandLockup size="sm" />
         </Tap>
         <View style={{ flex: 1 }} />
-        <IconButton
-          icon={Bell}
-          label="Notifications"
-          badge={notifications}
-          onPress={() => navigation.navigate("Notifications")}
-          size={buttonSize}
-        />
         <IconButton icon={QrCode} label="Scan QR code" onPress={() => navigation.navigate("UnifiedScanner")} size={buttonSize} />
         <IconButton
           icon={MessageCircle}

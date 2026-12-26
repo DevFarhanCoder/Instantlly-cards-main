@@ -305,6 +305,15 @@ export function Avatar({ uri, fallback, size = 48 }: { uri?: string | null; fall
   );
 }
 
+/**
+ * Chat avatars arrive as an emoji, an image URL or a whole base64 image.
+ * Images must never be printed as text: a base64 string that long freezes the screen.
+ */
+export function ChatAvatar({ value, size = 48 }: { value?: string | null; size?: number }) {
+  const isImage = !!value && /^(https?:|data:image|file:)/.test(value);
+  return <Avatar uri={isImage ? value : null} fallback={!isImage && value && value.length <= 8 ? value : "📇"} size={size} />;
+}
+
 /** A full-width row used in menus and settings-style lists. */
 export function ListRow({
   icon: Icon,

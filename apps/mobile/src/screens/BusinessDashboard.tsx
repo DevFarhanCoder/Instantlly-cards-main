@@ -27,6 +27,7 @@ import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { useAuth } from "../hooks/useAuth";
+import { ChatAvatar } from "../components/design";
 import { usePromotionContext } from "../contexts/PromotionContext";
 import { supabase } from "../integrations/supabase/client";
 import { useListBusinessBookingsQuery, useListPromotionBookingsQuery, useUpdateBookingStatusMutation } from "../store/api/bookingsApi";
@@ -563,9 +564,7 @@ const BusinessDashboard = () => {
                   className="flex-row items-center gap-3 rounded-xl border border-border bg-card p-3"
                   onPress={() => navigation.navigate("Messaging")}
                 >
-                  <View className="h-10 w-10 items-center justify-center rounded-full bg-primary/10">
-                    <Text className="text-lg">{c.business_avatar || "📇"}</Text>
-                  </View>
+                  <ChatAvatar value={c.business_avatar} size={40} />
                   <View className="flex-1">
                     <Text className="text-sm font-medium text-foreground" numberOfLines={1}>
                       {c.business_name}

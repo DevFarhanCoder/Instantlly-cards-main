@@ -47,6 +47,7 @@ import { useGetSharedCardsQuery } from "../store/api/businessCardsApi";
 import { useGetGroupsQuery, type GroupInfo } from "../store/api/chatApi";
 import { useMatchContactsMutation, type AppUser } from "../store/api/usersApi";
 import { socketService, type MessagePayload } from "../services/socketService";
+import { ChatAvatar } from "../components/design";
 import { useIconColor } from "../theme/colors";
 
 const demoReceivedCards: never[] = [];
@@ -1030,11 +1031,7 @@ const Messaging = () => {
           <Pressable onPress={() => setSelectedConv(null)}>
             <ArrowLeft size={20} color={iconColor} />
           </Pressable>
-          <View className="h-9 w-9 items-center justify-center rounded-full bg-primary/10">
-            <Text className="text-xs font-bold text-primary">
-              {selectedConv.business_avatar || "📇"}
-            </Text>
-          </View>
+          <ChatAvatar value={selectedConv.business_avatar} size={36} />
           <View className="flex-1">
             <Text className="text-sm font-semibold text-foreground">
               {selectedConv.business_name}
@@ -1228,11 +1225,7 @@ const Messaging = () => {
                 className="flex-row items-center gap-3 rounded-xl px-3 py-3"
                 onPress={() => setSelectedConv(conv)}
               >
-                <View className="h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-                  <Text className="text-lg font-bold text-primary">
-                    {conv.business_avatar || "📇"}
-                  </Text>
-                </View>
+                <ChatAvatar value={conv.business_avatar} />
                 <View className="flex-1">
                   <View className="flex-row items-center justify-between">
                     <Text

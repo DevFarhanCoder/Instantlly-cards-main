@@ -41,6 +41,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { useUserRole } from "../../hooks/useUserRole";
 import { useAdminPendingCounts } from "../../hooks/useAdminData";
 import { useCredits } from "../../contexts/CreditsContext";
+import { useNotifications } from "../../hooks/useNotifications";
 import { useGetMyPromotionsQuery } from "../../store/api/promotionsApi";
 import { useAppDispatch } from "../../store";
 import { setActiveRole } from "../../store/authSlice";
@@ -107,6 +108,7 @@ function MenuContent({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const { isBusiness, isAdmin, hasBusinessRole } = useUserRole();
   const { credits } = useCredits();
+  const { unreadCount } = useNotifications();
   const { data: promotions = [] } = useGetMyPromotionsQuery(undefined, { skip: !user });
   const { data: pending } = useAdminPendingCounts();
 
@@ -184,7 +186,7 @@ function MenuContent({ onClose }: { onClose: () => void }) {
       title: "Account",
       items: [
         { label: "Chats", route: "Messaging", icon: MessageCircle },
-        { label: "Notifications", route: "Notifications", icon: Bell },
+        { label: "Notifications", route: "Notifications", icon: Bell, value: unreadCount ? String(unreadCount) : undefined },
         { label: "Settings", route: "EditProfile", icon: Settings },
         { label: "Payments", route: "PaymentMethods", icon: CreditCard },
         { label: "Privacy & Security", route: "PrivacySecurity", icon: Lock },
