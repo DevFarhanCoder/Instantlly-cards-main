@@ -1,7 +1,7 @@
 import { Image, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Menu, MessageCircle, QrCode } from "lucide-react-native";
+import { Menu, MessageCircle } from "lucide-react-native";
 import BrandLockup from "../BrandLockup";
 import { IconButton, Tap } from "../design";
 import { useUnreadCounts } from "../../hooks/useUnreadCounts";
@@ -28,20 +28,23 @@ export default function MainHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
       }}
     >
       <View style={[styles.row, { paddingHorizontal: isSmall ? 4 : 8 }]}>
-        <IconButton icon={Menu} label="Open menu" onPress={onOpenMenu} size={buttonSize} />
+        {/* Equal-width sides keep the logo in the exact centre. */}
+        <View style={styles.side}>
+          <IconButton icon={Menu} label="Open menu" onPress={onOpenMenu} size={buttonSize} />
+        </View>
         <Tap onPress={() => navigation.navigate("Home")} style={styles.brand} accessibilityLabel="Go to Home">
           {width >= 340 && <Image source={iconImg} style={styles.logo} />}
           <BrandLockup size="sm" />
         </Tap>
-        <View style={{ flex: 1 }} />
-        <IconButton icon={QrCode} label="Scan QR code" onPress={() => navigation.navigate("UnifiedScanner")} size={buttonSize} />
-        <IconButton
-          icon={MessageCircle}
-          label="Chats"
-          badge={chats}
-          onPress={() => navigation.navigate("Messaging")}
-          size={buttonSize}
-        />
+        <View style={[styles.side, styles.sideRight]}>
+          <IconButton
+            icon={MessageCircle}
+            label="Chats"
+            badge={chats}
+            onPress={() => navigation.navigate("Messaging")}
+            size={buttonSize}
+          />
+        </View>
       </View>
     </View>
   );
@@ -57,6 +60,8 @@ const styles = StyleSheet.create({
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: "center",
   },
-  brand: { flexDirection: "row", alignItems: "center", gap: 8, marginLeft: 4, flexShrink: 1 },
+  side: { flex: 1, flexDirection: "row", alignItems: "center" },
+  sideRight: { justifyContent: "flex-end" },
+  brand: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   logo: { width: 28, height: 28, borderRadius: 6 },
 });

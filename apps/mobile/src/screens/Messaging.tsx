@@ -6,7 +6,6 @@ import {
   Image,
   Linking,
   Modal,
-  PanResponder,
   Pressable,
   ScrollView,
   Text,
@@ -50,6 +49,7 @@ import { useGetGroupsQuery, type GroupInfo } from "../store/api/chatApi";
 import { useMatchContactsMutation, type AppUser } from "../store/api/usersApi";
 import { socketService, type MessagePayload } from "../services/socketService";
 import { ChatAvatar } from "../components/design";
+import SwipeTabs from "../components/layout/SwipeTabs";
 import { useIconColor } from "../theme/colors";
 
 const demoReceivedCards: never[] = [];
@@ -168,10 +168,10 @@ const MessagesTitle = () => {
   );
 };
 
-const GroupsTab = ({ search }: { search: string }) => {
+const GroupsTab = ({ search, active }: { search: string; active: boolean }) => {
   const navigation = useNavigation<any>();
   const { data: allGroups = [], isLoading } = useGetGroupsQuery(undefined, {
-    pollingInterval: 5000,
+    pollingInterval: active ? 5000 : 0,
     refetchOnMountOrArgChange: true,
   });
   const groups = allGroups.filter((g) => matches(search, g.name));
@@ -245,7 +245,7 @@ const GroupsTab = ({ search }: { search: string }) => {
   );
 };
 
-const SentReceivedCards = ({ tab, search }: { tab: string; search: string }) => {
+const SentReceivedCards = ({ tab, search, active }: { tab: string; search: string; active: boolean }) => {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
   const [sentCards, setSentCards] = useState<SentCardRecord[]>([]);
@@ -278,8 +278,7 @@ const SentReceivedCards = ({ tab, search }: { tab: string; search: string }) => 
 
   // Real sent + received cards from API (SharedCard)
   const { data: sharedCards = [], isLoading: sharedLoading } = useGetSharedCardsQuery(undefined, {
-    skip: tab !== "Received" && tab !== "Sent",
-    pollingInterval: 3000,        // poll every 3s as socket fallback
+    pollingInterval: active ? 3000 : 0, // poll every 3s as socket fallback
     refetchOnMountOrArgChange: true, // refetch each time the tab is opened
   });
   const myUserId = String(user?.id ?? "");
@@ -777,25 +776,6 @@ const Messaging = () => {
   const scrollRef = useRef<ScrollView>(null);
   const callIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const tabSwipeResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > Math.abs(g.dy) && Math.abs(g.dx) > 20,
-      onPanResponderRelease: (_, g) => {
-        if (g.dx < -50) {
-          setActiveTab((prev) => {
-            const i = tabs.indexOf(prev);
-            return i < tabs.length - 1 ? tabs[i + 1] : prev;
-          });
-        } else if (g.dx > 50) {
-          setActiveTab((prev) => {
-            const i = tabs.indexOf(prev);
-            return i > 0 ? tabs[i - 1] : prev;
-          });
-        }
-      },
-    })
-  ).current;
-
   const conversationsQuery = useConversations();
   const messagesQuery = useConversationMessages(selectedConv?.id || null);
   const sendMessageMutation = useSendMessage();
@@ -1191,102 +1171,90 @@ const Messaging = () => {
 
   return (
     <View className="flex-1 bg-background">
-      <View className="border-b border-border bg-card">
-        <View className="px-4 pt-4 pb-0">
-          <MessagesTitle />
-          <View className="flex-row">
-            {tabs.map((tab) => (
-              <Pressable
-                key={tab}
-                onPress={() => setActiveTab(tab)}
-                className="flex-1 pb-3"
-              >
-                <View className="flex-row items-center justify-center gap-1.5">
-                  <Text className={`text-center text-sm font-medium ${activeTab === tab ? "text-primary" : "text-muted-foreground"}`}>
-                    {tab}
-                  </Text>
-                </View>
-                {activeTab === tab && <View className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />}
-              </Pressable>
-            ))}
+      <SwipeTabs
+        tabs={tabs}
+        active={Math.max(0, tabs.indexOf(activeTab))}
+        onChange={(index) => setActiveTab(tabs[index])}
+        header={
+          <View className="pt-4">
+            <MessagesTitle />
           </View>
-        </View>
-      </View>
-
-      <View style={{ flex: 1 }} {...tabSwipeResponder.panHandlers}>
-      <View className="px-4 pt-3">
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search conversations..."
-          className="w-full rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-sm text-foreground"
-          placeholderTextColor="#6a7181"
-        />
-      </View>
-
-      {activeTab === "Sent" || activeTab === "Received" ? (
-        <SentReceivedCards tab={activeTab} search={search} />
-      ) : activeTab === "Groups" ? (
-        <GroupsTab search={search} />
-      ) : displayConversations.length === 0 ? (
-        <View className="flex-1 items-center justify-center px-6 pt-24">
-          <View className="mb-6 h-24 w-24 items-center justify-center rounded-3xl bg-muted">
-            <MessageCircle size={28} color="#6a7181" />
+        }
+        between={
+          <View className="px-4 py-3">
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search conversations..."
+              className="w-full rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-sm text-foreground"
+              placeholderTextColor="#6a7181"
+            />
           </View>
-          <Text className="text-lg font-bold text-foreground">{search.trim() ? "No matching chats" : "No conversations yet"}</Text>
-          <Text className="mt-2 text-center text-sm text-muted-foreground">
-            Start a conversation by messaging a business from their detail page
-          </Text>
-        </View>
-      ) : (
-        <ScrollView className="px-4 pt-3 pb-4">
-          <View className="gap-1">
-            {displayConversations.map((conv) => (
-              <Pressable
-                key={conv.id}
-                className="flex-row items-center gap-3 rounded-xl px-3 py-3"
-                onPress={() => setSelectedConv(conv)}
-              >
-                <ChatAvatar value={conv.business_avatar} />
-                <View className="flex-1">
-                  <View className="flex-row items-center justify-between">
-                    <Text
-                      className={`text-sm ${conv.unread_count > 0 ? "font-bold text-foreground" : "font-semibold text-foreground"}`}
-                      numberOfLines={1}
-                    >
-                      {conv.business_name}
-                    </Text>
-                    <View className="items-end gap-1">
-                      <Text
-                        className={`text-[10px] ${conv.unread_count > 0 ? "text-primary font-semibold" : "text-muted-foreground"}`}
-                      >
-                        {new Date(conv.updated_at).toLocaleDateString("en-IN", {
-                          month: "short",
-                          day: "numeric",
-                        })}
-                      </Text>
-                      {conv.unread_count > 0 ? (
-                        <View className="min-w-[20px] rounded-full bg-primary px-1.5 py-0.5 items-center justify-center">
-                          <Text className="text-[10px] font-semibold text-white">
-                            {conv.unread_count}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-                  <Text
-                    className={`mt-0.5 text-xs ${conv.unread_count > 0 ? "text-foreground font-semibold" : "text-muted-foreground"}`}
-                    numberOfLines={1}
+        }
+        renderPage={(index) => {
+          const tab = tabs[index];
+          if (tab === "Groups") return <GroupsTab search={search} active={activeTab === tab} />;
+          if (tab !== "Chats") return <SentReceivedCards tab={tab} search={search} active={activeTab === tab} />;
+          return displayConversations.length === 0 ? (
+            <View className="flex-1 items-center justify-center px-6 pt-24">
+              <View className="mb-6 h-24 w-24 items-center justify-center rounded-3xl bg-muted">
+                <MessageCircle size={28} color="#6a7181" />
+              </View>
+              <Text className="text-lg font-bold text-foreground">{search.trim() ? "No matching chats" : "No conversations yet"}</Text>
+              <Text className="mt-2 text-center text-sm text-muted-foreground">
+                Start a conversation by messaging a business from their detail page
+              </Text>
+            </View>
+          ) : (
+            <ScrollView className="px-4 pb-4" keyboardShouldPersistTaps="handled">
+              <View className="gap-1">
+                {displayConversations.map((conv) => (
+                  <Pressable
+                    key={conv.id}
+                    className="flex-row items-center gap-3 rounded-xl px-3 py-3"
+                    onPress={() => setSelectedConv(conv)}
                   >
-                    {conv.last_message_preview || "Tap to continue conversation"}
-                  </Text>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        </ScrollView>
-      )}
-      </View>
+                    <ChatAvatar value={conv.business_avatar} />
+                    <View className="flex-1">
+                      <View className="flex-row items-center justify-between">
+                        <Text
+                          className={`text-sm ${conv.unread_count > 0 ? "font-bold text-foreground" : "font-semibold text-foreground"}`}
+                          numberOfLines={1}
+                        >
+                          {conv.business_name}
+                        </Text>
+                        <View className="items-end gap-1">
+                          <Text
+                            className={`text-[10px] ${conv.unread_count > 0 ? "text-primary font-semibold" : "text-muted-foreground"}`}
+                          >
+                            {new Date(conv.updated_at).toLocaleDateString("en-IN", {
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </Text>
+                          {conv.unread_count > 0 ? (
+                            <View className="min-w-[20px] rounded-full bg-primary px-1.5 py-0.5 items-center justify-center">
+                              <Text className="text-[10px] font-semibold text-white">
+                                {conv.unread_count}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                      <Text
+                        className={`mt-0.5 text-xs ${conv.unread_count > 0 ? "text-foreground font-semibold" : "text-muted-foreground"}`}
+                        numberOfLines={1}
+                      >
+                        {conv.last_message_preview || "Tap to continue conversation"}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            </ScrollView>
+          );
+        }}
+      />
 
       {activeTab === "Chats" && (
         <Pressable

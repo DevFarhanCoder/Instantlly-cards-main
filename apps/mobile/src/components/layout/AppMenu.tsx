@@ -23,6 +23,7 @@ import {
   MessageCircle,
   Package,
   PartyPopper,
+  QrCode,
   Rocket,
   Settings,
   ShieldCheck,
@@ -175,6 +176,7 @@ function MenuContent({ onClose }: { onClose: () => void }) {
     {
       title: "Discover",
       items: [
+        { label: "Scan QR Code", route: "UnifiedScanner", icon: QrCode },
         { label: "Nearby Businesses", route: "NearbyBusinesses", icon: MapPin },
         { label: "Promote Business", route: "ChooseListingType", icon: Megaphone },
         { label: "Refer & Earn", route: "ReferAndEarn", icon: PartyPopper },
